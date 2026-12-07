@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wildlife Smart Streetlight</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      overflow: hidden;
+      color: #f4f7ff;
+      background: #101827;
+      font: 15px/1.4 system-ui, sans-serif;
+    }
+    #scene { position: fixed; inset: 0; }
+    .panel {
+      position: fixed;
+      z-index: 2;
+      top: 16px;
+      left: 16px;
+      width: min(340px, calc(100vw - 32px));
+      padding: 16px;
+      border: 1px solid #ffffff24;
+      border-radius: 14px;
+      background: #101827e8;
+      box-shadow: 0 8px 30px #0006;
+      backdrop-filter: blur(8px);
+    }
+    h1 { margin: 0 0 5px; font-size: 20px; }
+    p { margin: 0 0 12px; color: #c3cee0; font-size: 13px; }
+    label { display: block; margin: 10px 0 4px; font-weight: 650; }
+    select, input[type="range"] {
+      width: 100%;
+      accent-color: #7de2ff;
+    }
+    select {
+      padding: 8px;
+      border: 1px solid #48566d;
+      border-radius: 8px;
+      color: white;
+      background: #1c293d;
+    }
+    .readout {
+      margin-top: 12px;
+      padding: 10px;
+      border-radius: 9px;
+      background: #ffffff0d;
+    }
+    #animalList {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 7px;
+    }
+    .animal-button {
+      padding: 6px 9px;
+      border: 1px solid #53627a;
+      border-radius: 8px;
+      color: white;
+      background: #26364c;
+      cursor: pointer;
+    }
+    .animal-button:hover, .animal-button.active {
+      border-color: #7de2ff;
+      background: #31566b;
+    }
+    .help {
+      position: fixed;
+      z-index: 2;
+      right: 16px;
+      bottom: 16px;
+      padding: 8px 11px;
+      border-radius: 9px;
+      color: white;
+      background: #101827cc;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+  <div id="scene"></div>
+
+  <section class="panel">
+    <h1>Wildlife Smart Streetlight</h1>
+    <p>Click an animal in the scene or use a button. The lamp adjusts to its example lux setting.</p>
+
+    <label for="season">Season</label>
+    <select id="season">
+      <option value="spring">Spring</option>
+      <option value="summer">Summer</option>
+      <option value="fall">Fall</option>
+      <option value="winter">Winter</option>
+    </select>
+
+    <label for="time">Time: <span id="timeLabel">9:00 PM</span></label>
+    <input id="time" type="range" min="0" max="23" value="21">
+
+    <div class="readout">
+      <div>Selected animal: <strong id="selectedName">None</strong></div>
+      <div>Example animal lux value: <strong id="luxValue">—</strong></div>
+      <div>Streetlamp output: <strong id="lampValue">Low / standby</strong></div>
+      <div id="animalList"></div>
+    </div>
+  </section>
+
+  <div class="help">Drag: look around · Scroll: zoom · Click an animal: detect</div>
+
+  <script type="module">
+    import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
+    import { OrbitControls } from "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js";
+
+    const mount = document.querySelector("#scene");
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color("#101827");
+    scene.fog = new THREE.Fog("#101827", 35, 115);
+
+    const camera = new THREE.PerspectiveCamera(55, innerWidth / innerHeight, 0.1, 250);
+    camera.position.set(0, 9, 22);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    mount.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.target.set(0, 1, 0);
+    controls.minDistance = 8;
+    controls.maxDistance = 55;
+    controls.maxPolarAngle = Math.PI * 0.48;
+
+    scene.add(new THREE.HemisphereLight("#b9d5ff", "#27311e", 1.4));
+    const moon = new THREE.DirectionalLight("#c5d6ff", 1.1);
+    moon.position.set(-10, 20, 10);
+    scene.add(moon);
+
+    // Highway and roadside
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(220, 100),
+      new THREE.MeshStandardMaterial({ color: "#29372a", roughness: 1 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -0.03;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    const road = new THREE.Mesh(
+      new THREE.BoxGeometry(12, 0.12, 110),
+      new THREE.MeshStandardMaterial({ color: "#30343b", roughness: 0.95 })
+    );
+    road.position.y = 0.02;
+    road.receiveShadow = true;
+    scene.add(road);
+
+    function makeBox(x, y, z, sx, sy, sz, color) {
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(sx, sy, sz),
+        new THREE.MeshStandardMaterial({ color, roughness: 0.9 })
+      );
+      mesh.position.set(x, y, z);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      scene.add(mesh);
+      return mesh;
+    }
+
+    // Dashed road markings and shoulders
+    for (let z = -52; z < 55; z += 8) {
+      makeBox(0, 0.11, z, 0.16, 0.025, 4, "#f2f0d6");
+    }
+    makeBox(-5.65, 0.11, 0, 0.12, 0.025, 108, "#e6e1c9");
+    makeBox(5.65, 0.11, 0, 0.12, 0.025, 108, "#e6e1c9");
+
+    // Guardrails along the road
+    for (const side of [-1, 1]) {
+      makeBox(side * 7.2, 0.65, 0, 0.18, 0.22, 108, "#89939b");
+      for (let z = -52; z < 55; z += 8) {
+        makeBox(side * 7.2, 0.27, z, 0.2, 0.65, 0.18, "#707b84");
+      }
+    }
+
+    // Simple streetlamp: pole, arm, glowing bulb, and adjustable light
+    const pole = makeBox(8.6, 4.2, 0, 0.18, 8.4, 0.18, "#424b57");
+    pole.position.z = 0;
+    makeBox(7.85, 8.25, 0, 1.6, 0.16, 0.18, "#424b57");
+
+    const bulb = new THREE.Mesh(
+      new THREE.SphereGeometry(0.24, 16, 12),
+      new THREE.MeshStandardMaterial({
+        color: "#fff2b0",
+        emissive: "#fff0a0",
+        emissiveIntensity: 0.15
+      })
+    );
+    bulb.position.set(7.15, 8.05, 0);
+    scene.add(bulb);
+
+    const lamp = new THREE.PointLight("#ffe9a3", 0.25, 24, 1.7);
+    lamp.position.set(7.15, 7.9, 0);
+    lamp.castShadow = true;
+    scene.add(lamp);
+
+    // Animal models are intentionally simple and clickable.
+    const animals = [
+      { name: "Deer", emoji: "🦌", lux: 15, x: -11, z: -2, color: "#9a6842" },
+      { name: "Fox", emoji: "🦊", lux: 8, x: -10, z: 3, color: "#d97935" },
+      { name: "Rabbit", emoji: "🐇", lux: 5, x: -13, z: 7, color: "#c5b8a7" },
+      { name: "Owl", emoji: "🦉", lux: 3, x: -9, z: -7, color: "#8a6848" }
+    ];
+
+    const clickable = [];
+    function createAnimal(data) {
+      const group = new THREE.Group();
+      group.position.set(data.x, 0, data.z);
+      group.userData.animal = data;
+
+      const fur = new THREE.MeshStandardMaterial({ color: data.color, roughness: 1 });
+      const dark = new THREE.MeshStandardMaterial({ color: "#30231d", roughness: 1 });
+
+      const body = new THREE.Mesh(new THREE.SphereGeometry(0.55, 18, 14), fur);
+      body.scale.set(1.15, 0.8, 0.75);
+      body.position.y = 0.8;
+      group.add(body);
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.33, 16, 12), fur);
+      head.position.set(0, 1.28, 0.38);
+      group.add(head);
+
+      const ear1 = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.42, 10), fur);
+      ear1.position.set(-0.16, 1.66, 0.4);
+      const ear2 = ear1.clone();
+      ear2.position.x = 0.16;
+      group.add(ear1, ear2);
+
+      const eye1 = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), dark);
+      eye1.position.set(-0.13, 1.32, 0.67);
+      const eye2 = eye1.clone();
+      eye2.position.x = 0.13;
+      group.add(eye1, eye2);
+
+      for (const dx of [-0.32, 0.32]) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.48, 8), fur);
+        leg.position.set(dx, 0.32, 0);
+        group.add(leg);
+      }
+
+      // Invisible larger click target
+      const target = new THREE.Mesh(
+        new THREE.SphereGeometry(1.05, 12, 10),
+        new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+      );
+      target.position.y = 0.9;
+      target.userData.animal = data;
+      group.add(target);
+      clickable.push(target);
+
+      scene.add(group);
+    }
+    animals.forEach(createAnimal);
+
+    // Trees and bushes for a highway wildlife setting
+    const treeMaterial = new THREE.MeshStandardMaterial({ color: "#28583c", roughness: 1 });
+    const trunkMaterial = new THREE.MeshStandardMaterial({ color: "#62452d", roughness: 1 });
+    for (let i = 0; i < 30; i++) {
+      const side = i % 2 === 0 ? -1 : 1;
+      const z = -48 + i * 3.4;
+      const x = side * (13 + (i % 4) * 2);
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.27, 2.1, 8), trunkMaterial);
+      trunk.position.set(x, 1.05, z);
+      trunk.castShadow = true;
+      scene.add(trunk);
+      const crown = new THREE.Mesh(new THREE.ConeGeometry(1.5, 3.3, 8), treeMaterial);
+      crown.position.set(x, 3.25, z);
+      crown.castShadow = true;
+      scene.add(crown);
+    }
+
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let selected = null;
+
+    function chooseAnimal(data) {
+      selected = data;
+      // Example interaction: map each species' lux value to a visible lamp level.
+      const output = Math.max(0.2, Math.min(3.2, data.lux / 5));
+      lamp.intensity = output;
+      bulb.material.emissiveIntensity = 0.2 + output * 0.35;
+      bulb.scale.setScalar(1 + output * 0.09);
+
+      document.querySelector("#selectedName").textContent = `${data.emoji} ${data.name}`;
+      document.querySelector("#luxValue").textContent = `${data.lux} lux`;
+      document.querySelector("#lampValue").textContent =
+        `${Math.round(output / 3.2 * 100)}% (${output.toFixed(1)} light level)`;
+
+      document.querySelectorAll(".animal-button").forEach(button => {
+        button.classList.toggle("active", button.dataset.name === data.name);
+      });
+    }
+
+    renderer.domElement.addEventListener("pointerdown", event => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hit = raycaster.intersectObjects(clickable, false)[0];
+      if (hit) chooseAnimal(hit.object.userData.animal);
+    });
+
+    const list = document.querySelector("#animalList");
+    animals.forEach(data => {
+      const button = document.createElement("button");
+      button.className = "animal-button";
+      button.textContent = `${data.emoji} ${data.name} · ${data.lux} lux`;
+      button.dataset.name = data.name;
+      button.addEventListener("click", () => chooseAnimal(data));
+      list.appendChild(button);
+    });
+
+    // Season changes alter ground/tree colors and sky background.
+    const seasonColors = {
+      spring: { ground: "#526b3e", trees: "#4c8d58", sky: "#7097c5" },
+      summer: { ground: "#526a35", trees: "#28643b", sky: "#587db1" },
+      fall:   { ground: "#765738", trees: "#b56a32", sky: "#806a91" },
+      winter: { ground: "#aab7c2", trees: "#647c78", sky: "#9aacc4" }
+    };
+    document.querySelector("#season").addEventListener("change", event => {
+      const colors = seasonColors[event.target.value];
+      ground.material.color.set(colors.ground);
+      treeMaterial.color.set(colors.trees);
+      scene.background.set(colors.sky);
+      scene.fog.color.set(colors.sky);
+    });
+
+    // Time of day adjusts ambient light and sky darkness.
+    const timeSlider = document.querySelector("#time");
+    const timeLabel = document.querySelector("#timeLabel");
+    timeSlider.addEventListener("input", () => {
+      const hour = Number(timeSlider.value);
+      const shownHour = hour % 12 || 12;
+      timeLabel.textContent = `${shownHour}:00 ${hour < 12 ? "AM" : "PM"}`;
+
+      const daylight = Math.max(0, Math.sin((hour - 6) / 12 * Math.PI));
+      moon.intensity = 0.35 + daylight * 1.5;
+      scene.background.set(daylight > 0.2 ? "#7297bf" : "#101827");
+      scene.fog.color.copy(scene.background);
+      if (selected) chooseAnimal(selected);
+    });
+
+    addEventListener("resize", () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+
+    function animate() {
+      requestAnimationFrame(animate);
+      controls.update();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
