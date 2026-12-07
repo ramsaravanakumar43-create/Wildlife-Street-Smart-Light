@@ -27,7 +27,9 @@
       z-index: 2;
       top: 16px;
       left: 16px;
-      width: min(340px, calc(100vw - 32px));
+      width: min(390px, calc(100vw - 32px));
+      max-height: calc(100vh - 32px);
+      overflow-y: auto;
       padding: 16px;
       border: 1px solid #ffffff24;
       border-radius: 14px;
@@ -59,10 +61,13 @@
       display: flex;
       flex-wrap: wrap;
       gap: 6px;
+      max-height: 26vh;
+      overflow-y: auto;
+      align-content: flex-start;
       margin-top: 7px;
     }
     .animal-button {
-      padding: 6px 9px;
+      padding: 5px 7px;
       border: 1px solid #53627a;
       border-radius: 8px;
       color: white;
@@ -212,61 +217,171 @@
     lamp.castShadow = true;
     scene.add(lamp);
 
-    // Animal models are intentionally simple and clickable.
-    const animals = [
-      { name: "Deer", emoji: "🦌", lux: 15, x: -11, z: -2, color: "#9a6842" },
-      { name: "Fox", emoji: "🦊", lux: 8, x: -10, z: 3, color: "#d97935" },
-      { name: "Rabbit", emoji: "🐇", lux: 5, x: -13, z: 7, color: "#c5b8a7" },
-      { name: "Owl", emoji: "🦉", lux: 3, x: -9, z: -7, color: "#8a6848" }
+    // A varied roadside community: mammals travel along the verge and birds fly above it.
+    const species = [
+      { name: "Deer", emoji: "🦌", lux: 15, color: "#9a6842", accent: "#e3cfad", size: 1.22, horns: true, ears: "long", tail: "short" },
+      { name: "Fox", emoji: "🦊", lux: 8, color: "#d97935", accent: "#fff0d6", size: 0.88, ears: "pointed", tail: "bushy" },
+      { name: "Rabbit", emoji: "🐇", lux: 5, color: "#c5b8a7", accent: "#f3e8dc", size: 0.68, ears: "long", tail: "round" },
+      { name: "Great Horned Owl", emoji: "🦉", lux: 3, color: "#806044", accent: "#e7c58c", kind: "bird", height: 4.6, size: 0.78, crest: true },
+      { name: "Raccoon", emoji: "🦝", lux: 7, color: "#777b7d", accent: "#302b2b", size: 0.82, tail: "ringed" },
+      { name: "Hedgehog", emoji: "🦔", lux: 4, color: "#9a7450", accent: "#d5bd9e", size: 0.56, spines: true },
+      { name: "Badger", emoji: "🦡", lux: 6, color: "#48484a", accent: "#ded8ca", size: 0.96, stripe: true },
+      { name: "Squirrel", emoji: "🐿️", lux: 5, color: "#b96e35", accent: "#f1d5a9", size: 0.56, tail: "bushy", ears: "pointed" },
+      { name: "Skunk", emoji: "🦨", lux: 5, color: "#24252a", accent: "#e5e3dc", size: 0.72, stripe: true, tail: "bushy" },
+      { name: "Bobcat", emoji: "🐈", lux: 9, color: "#bd9a72", accent: "#4a382c", size: 0.91, ears: "tufted", tail: "short" },
+      { name: "Coyote", emoji: "🐺", lux: 10, color: "#9b8267", accent: "#d9c7a5", size: 1.02, ears: "pointed", tail: "bushy" },
+      { name: "Moose", emoji: "🫎", lux: 14, color: "#604a37", accent: "#b89a72", size: 1.3, horns: true, ears: "long" },
+      { name: "Cardinal", emoji: "🐦", lux: 3, color: "#bd3038", accent: "#f0d7be", kind: "bird", height: 4.3, size: 0.53, beak: "#f0a83c", crest: true },
+      { name: "Blue Jay", emoji: "🐦", lux: 3, color: "#3d79b8", accent: "#e9edf0", kind: "bird", height: 5.2, size: 0.58, beak: "#27313d", crest: true },
+      { name: "Robin", emoji: "🐦", lux: 3, color: "#625148", accent: "#d7854f", kind: "bird", height: 3.8, size: 0.49, beak: "#e4b54f" },
+      { name: "Crow", emoji: "🐦‍⬛", lux: 2, color: "#252b32", accent: "#48525d", kind: "bird", height: 5.8, size: 0.68, beak: "#252b32" },
+      { name: "Mallard", emoji: "🦆", lux: 4, color: "#7d8d55", accent: "#e5d7b7", kind: "bird", height: 3.6, size: 0.72, beak: "#e1ad3a", headColor: "#257252" },
+      { name: "Canada Goose", emoji: "🪿", lux: 5, color: "#817a68", accent: "#e4dfd1", kind: "bird", height: 4.0, size: 0.9, beak: "#d4a747", longNeck: true },
+      { name: "Pheasant", emoji: "🐦", lux: 4, color: "#8b5031", accent: "#d9ad59", kind: "bird", height: 3.4, size: 0.76, beak: "#d4a747", tail: "bird" },
+      { name: "Great Blue Heron", emoji: "🐦", lux: 4, color: "#647b8b", accent: "#d6d3c7", kind: "bird", height: 5.5, size: 0.8, beak: "#d29b43", longNeck: true, longLegs: true },
+      { name: "Red-tailed Hawk", emoji: "🦅", lux: 3, color: "#765744", accent: "#c9824f", kind: "bird", height: 6.2, size: 0.88, beak: "#e4b24a", tail: "bird" },
+      { name: "Woodpecker", emoji: "🐦", lux: 3, color: "#34383a", accent: "#e7e1d1", kind: "bird", height: 4.8, size: 0.54, beak: "#cfb65f", crest: true, cap: "#c83b34" },
+      { name: "Wild Turkey", emoji: "🦃", lux: 5, color: "#55453d", accent: "#99734f", kind: "bird", height: 3.2, size: 0.95, beak: "#b85845", tail: "fan" },
+      { name: "Snowy Owl", emoji: "🦉", lux: 3, color: "#e2e0d7", accent: "#8f9293", kind: "bird", height: 6.8, size: 0.74, crest: true, beak: "#d6b45d" },
+      { name: "Porcupine", emoji: "🦔", lux: 5, color: "#604a38", accent: "#d6c4a7", size: 0.74, spines: true, tail: "short" },
+      { name: "Beaver", emoji: "🦫", lux: 6, color: "#704b32", accent: "#c69c6d", size: 0.92, tail: "flat" },
+      { name: "Marten", emoji: "🐾", lux: 7, color: "#604432", accent: "#d9bd8e", size: 0.68, ears: "round", tail: "bushy" },
+      { name: "White-tailed Deer", emoji: "🦌", lux: 13, color: "#a8744e", accent: "#f1e2c8", size: 1.08, horns: true, ears: "long", tail: "short" }
     ];
 
+    const animals = species.map((animal, index) => {
+      const lane = Math.floor(index / 2);
+      const side = index % 2 === 0 ? -1 : 1;
+      return {
+        ...animal,
+        x: side * (animal.kind === "bird" ? 10.8 : 8.9 + (lane % 3) * 0.55),
+        z: -49 + lane * 7.25 + (index % 4 === 1 ? 2.2 : 0),
+        speed: animal.kind === "bird" ? 2.1 + (index % 4) * 0.24 : 1.35 + (index % 5) * 0.16,
+        phase: index * 0.83
+      };
+    });
+
     const clickable = [];
+    const movingAnimals = [];
+    function makePart(parent, geometry, material, position, scale) {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(...position);
+      if (scale) mesh.scale.set(...scale);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      parent.add(mesh);
+      return mesh;
+    }
+
     function createAnimal(data) {
       const group = new THREE.Group();
-      group.position.set(data.x, 0, data.z);
+      group.position.set(data.x, data.kind === "bird" ? data.height : 0, data.z);
       group.userData.animal = data;
 
-      const fur = new THREE.MeshStandardMaterial({ color: data.color, roughness: 1 });
-      const dark = new THREE.MeshStandardMaterial({ color: "#30231d", roughness: 1 });
+      const coat = new THREE.MeshStandardMaterial({ color: data.color, roughness: 0.88 });
+      const accent = new THREE.MeshStandardMaterial({ color: data.accent, roughness: 0.9 });
+      const dark = new THREE.MeshStandardMaterial({ color: "#211d1a", roughness: 0.55 });
+      const beakMaterial = new THREE.MeshStandardMaterial({ color: data.beak || "#b88c4d", roughness: 0.8 });
+      const bodyScale = data.size || 1;
+      const legs = [];
+      const wings = [];
 
-      const body = new THREE.Mesh(new THREE.SphereGeometry(0.55, 18, 14), fur);
-      body.scale.set(1.15, 0.8, 0.75);
-      body.position.y = 0.8;
-      group.add(body);
-
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.33, 16, 12), fur);
-      head.position.set(0, 1.28, 0.38);
-      group.add(head);
-
-      const ear1 = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.42, 10), fur);
-      ear1.position.set(-0.16, 1.66, 0.4);
-      const ear2 = ear1.clone();
-      ear2.position.x = 0.16;
-      group.add(ear1, ear2);
-
-      const eye1 = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 8), dark);
-      eye1.position.set(-0.13, 1.32, 0.67);
-      const eye2 = eye1.clone();
-      eye2.position.x = 0.13;
-      group.add(eye1, eye2);
-
-      for (const dx of [-0.32, 0.32]) {
-        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.48, 8), fur);
-        leg.position.set(dx, 0.32, 0);
-        group.add(leg);
+      if (data.kind === "bird") {
+        makePart(group, new THREE.SphereGeometry(0.48, 18, 14), coat, [0, 0, 0], [0.9 * bodyScale, 0.76 * bodyScale, 1.2 * bodyScale]);
+        makePart(group, new THREE.SphereGeometry(0.31, 16, 12), new THREE.MeshStandardMaterial({ color: data.headColor || data.color, roughness: 0.85 }), [0, 0.29 * bodyScale, 0.62 * bodyScale], [0.9, 1, 0.95]);
+        makePart(group, new THREE.SphereGeometry(0.17, 12, 10), accent, [0, -0.12 * bodyScale, 0.74 * bodyScale], [0.86, 0.62, 0.58]);
+        for (const side of [-1, 1]) {
+          const eyeRing = makePart(group, new THREE.SphereGeometry(0.105, 12, 10), accent, [side * 0.2 * bodyScale, 0.34 * bodyScale, 0.82 * bodyScale], [1, 1, 0.55]);
+          makePart(group, new THREE.SphereGeometry(0.055, 10, 8), dark, [side * 0.2 * bodyScale, 0.34 * bodyScale, 0.875 * bodyScale]);
+          const wing = makePart(group, new THREE.SphereGeometry(0.38, 14, 10), accent, [side * 0.38 * bodyScale, 0.02, -0.02], [0.42, 0.18, 1.15]);
+          wings.push({ mesh: wing, side });
+        }
+        const beak = makePart(group, new THREE.ConeGeometry(0.12 * bodyScale, 0.34 * bodyScale, 8), beakMaterial, [0, 0.23 * bodyScale, 1.04 * bodyScale]);
+        beak.rotation.x = Math.PI / 2;
+        if (data.crest) {
+          const crest = makePart(group, new THREE.ConeGeometry(0.09, 0.34, 8), coat, [0, 0.62 * bodyScale, 0.48 * bodyScale]);
+          crest.rotation.x = -0.25;
+        }
+        if (data.longNeck) {
+          makePart(group, new THREE.CylinderGeometry(0.13, 0.19, 0.72 * bodyScale, 10), coat, [0, 0.5 * bodyScale, 0.66 * bodyScale]);
+          makePart(group, new THREE.SphereGeometry(0.22, 12, 10), coat, [0, 0.84 * bodyScale, 0.84 * bodyScale]);
+        }
+        if (data.longLegs) {
+          for (const side of [-1, 1]) {
+            const leg = makePart(group, new THREE.CylinderGeometry(0.035, 0.045, 0.8, 8), accent, [side * 0.18, -0.57, 0]);
+            legs.push(leg);
+          }
+        }
+        if (data.tail === "fan") {
+          const fan = makePart(group, new THREE.SphereGeometry(0.34, 12, 10), accent, [0, 0.03, -0.63], [1.7, 0.18, 0.75]);
+          fan.rotation.x = -0.25;
+        } else {
+          makePart(group, new THREE.ConeGeometry(0.18 * bodyScale, 0.65 * bodyScale, 8), accent, [0, -0.05, -0.7 * bodyScale]).rotation.x = -Math.PI / 2;
+        }
+      } else {
+        const body = makePart(group, new THREE.SphereGeometry(0.55, 20, 16), coat, [0, 0.66 * bodyScale, 0], [1.2 * bodyScale, 0.82 * bodyScale, 1.3 * bodyScale]);
+        if (data.accent) makePart(group, new THREE.SphereGeometry(0.4, 16, 12), accent, [0, 0.73 * bodyScale, 0.22 * bodyScale], [0.78 * bodyScale, 0.58 * bodyScale, 0.88 * bodyScale]);
+        const head = makePart(group, new THREE.SphereGeometry(0.34, 18, 14), coat, [0, 1.02 * bodyScale, 0.56 * bodyScale], [0.88 * bodyScale, 0.95 * bodyScale, 0.95 * bodyScale]);
+        makePart(group, new THREE.SphereGeometry(0.19, 12, 10), accent, [0, 0.9 * bodyScale, 0.84 * bodyScale], [0.85, 0.7, 1.0]);
+        for (const side of [-1, 1]) {
+          makePart(group, new THREE.SphereGeometry(0.075, 10, 8), accent, [side * 0.24 * bodyScale, 1.11 * bodyScale, 0.72 * bodyScale], [1, 1.1, 0.55]);
+          makePart(group, new THREE.SphereGeometry(0.035, 8, 8), dark, [side * 0.245 * bodyScale, 1.12 * bodyScale, 0.765 * bodyScale]);
+        }
+        if (data.ears) {
+          for (const side of [-1, 1]) {
+            const earGeometry = data.ears === "round" ? new THREE.SphereGeometry(0.13, 10, 8) : new THREE.ConeGeometry(data.ears === "long" ? 0.11 : 0.14, data.ears === "long" ? 0.58 : 0.34, 10);
+            const ear = makePart(group, earGeometry, coat, [side * 0.22 * bodyScale, data.ears === "long" ? 1.43 * bodyScale : 1.31 * bodyScale, 0.46 * bodyScale]);
+            if (data.ears === "long") ear.rotation.x = -0.15;
+          }
+        }
+        const tailLength = data.tail === "bushy" ? 0.86 : data.tail === "flat" ? 0.65 : data.tail === "round" ? 0.27 : 0.48;
+        const tail = makePart(
+          group,
+          data.tail === "flat" ? new THREE.BoxGeometry(0.12, 0.16, tailLength) : new THREE.SphereGeometry(0.3, 14, 10),
+          data.tail === "ringed" ? accent : coat,
+          [0, 0.67 * bodyScale, -0.78 * bodyScale],
+          data.tail === "flat" ? [3.5, 0.7, 1.5] : data.tail === "bushy" ? [1, 1, 2.5] : [1, 1, tailLength]
+        );
+        if (data.tail === "ringed") {
+          for (let band = 0; band < 3; band++) {
+            makePart(group, new THREE.TorusGeometry(0.21 - band * 0.015, 0.035, 6, 12), dark, [0, 0.67 * bodyScale, (-0.65 - band * 0.17) * bodyScale]).rotation.x = Math.PI / 2;
+          }
+        }
+        if (data.horns) {
+          for (const side of [-1, 1]) {
+            const antler = makePart(group, new THREE.CylinderGeometry(0.035, 0.075, 0.68 * bodyScale, 7), accent, [side * 0.23 * bodyScale, 1.57 * bodyScale, 0.47 * bodyScale]);
+            antler.rotation.z = side * -0.38;
+            const tine = makePart(group, new THREE.CylinderGeometry(0.022, 0.045, 0.36 * bodyScale, 6), accent, [side * 0.42 * bodyScale, 1.78 * bodyScale, 0.47 * bodyScale]);
+            tine.rotation.z = side * 0.55;
+          }
+        }
+        if (data.spines) {
+          for (let i = 0; i < 9; i++) {
+            const spine = makePart(group, new THREE.ConeGeometry(0.055, 0.38, 6), accent, [((i % 3) - 1) * 0.22, 1.12 * bodyScale + Math.floor(i / 3) * 0.1, (-0.35 + Math.floor(i / 3) * 0.34) * bodyScale]);
+            spine.rotation.z = ((i % 3) - 1) * 0.24;
+          }
+        }
+        for (const side of [-1, 1]) {
+          for (const fore of [-1, 1]) {
+            const leg = makePart(group, new THREE.CylinderGeometry(0.075 * bodyScale, 0.09 * bodyScale, 0.46 * bodyScale, 8), coat, [side * 0.36 * bodyScale, 0.27 * bodyScale, fore * 0.42 * bodyScale]);
+            legs.push(leg);
+          }
+        }
+        if (data.stripe) {
+          makePart(group, new THREE.SphereGeometry(0.12, 10, 8), accent, [0, 1.18 * bodyScale, 0.76 * bodyScale], [0.55, 0.28, 0.5]);
+        }
       }
 
-      // Invisible larger click target
       const target = new THREE.Mesh(
-        new THREE.SphereGeometry(1.05, 12, 10),
+        new THREE.SphereGeometry(data.kind === "bird" ? 0.88 : 1.05, 12, 10),
         new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
       );
-      target.position.y = 0.9;
+      target.position.y = data.kind === "bird" ? 0 : 0.85;
       target.userData.animal = data;
       group.add(target);
       clickable.push(target);
-
       scene.add(group);
+      movingAnimals.push({ group, data, legs, wings, baseY: group.position.y });
     }
     animals.forEach(createAnimal);
 
@@ -364,8 +479,26 @@
       renderer.setSize(innerWidth, innerHeight);
     });
 
+    const clock = new THREE.Clock();
     function animate() {
       requestAnimationFrame(animate);
+      const delta = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.elapsedTime;
+      for (const moving of movingAnimals) {
+        const { group, data, legs, wings, baseY } = moving;
+        group.position.z += data.speed * delta;
+        if (group.position.z > 52) group.position.z = -52;
+        const gait = elapsed * (data.kind === "bird" ? 7 : 8) + data.phase;
+        if (data.kind === "bird") {
+          group.position.y = baseY + Math.sin(gait * 0.55) * 0.12;
+          for (const { mesh, side } of wings) mesh.rotation.z = side * (0.08 + Math.sin(gait * 1.8) * 0.42);
+        } else {
+          group.position.y = Math.abs(Math.sin(gait)) * 0.045;
+          for (let index = 0; index < legs.length; index++) {
+            legs[index].rotation.x = Math.sin(gait + (index % 2) * Math.PI) * 0.32;
+          }
+        }
+      }
       controls.update();
       renderer.render(scene, camera);
     }
