@@ -10,7 +10,7 @@
     }
   </script>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Wildlife Smart Streetlight</title>
   <style>
     * { box-sizing: border-box; }
@@ -87,6 +87,9 @@
       border-color: #7de2ff;
       background: #31566b;
     }
+    #scene canvas { display: block; touch-action: none; outline: none; }
+    .panelHeader { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    #hideControls, #showControls, .touchHelp { display: none; }
     #intro {
       position: fixed; inset: 0; z-index: 5; display: grid; place-items: center;
       padding: 20px; overflow: auto; background: #07121ce8;
@@ -120,6 +123,50 @@
       color: white;
       background: #101827cc;
       font-size: 12px;
+    }
+    @media (max-width: 700px), (pointer: coarse) {
+      .panel {
+        top: auto; left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right));
+        bottom: max(8px, env(safe-area-inset-bottom)); width: auto;
+        max-height: 42vh; max-height: 42dvh;
+        padding: 10px 12px; border-radius: 14px;
+        overscroll-behavior: contain;
+      }
+      .panelTitle { font-size: 15px; margin: 0; }
+      .environmentControls { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 10px; }
+      .environmentControls label { font-size: 12px; margin: 5px 0 2px; }
+      select { min-height: 40px; font-size: 16px; padding: 5px 8px; }
+      .extraSettings { margin-top: 8px; padding-top: 7px; }
+      .extraSettings summary { font-size: 14px; min-height: 30px; }
+      .readout { margin-top: 6px; }
+      .animal-button { min-height: 40px; font-size: 14px; }
+      #animalList { max-height: 20dvh; }
+      #hideControls, #showControls {
+        display: inline-block; border: 1px solid #52667c; border-radius: 9px;
+        background: #26364c; color: white; font: inherit; padding: 6px 12px; min-height: 36px;
+      }
+      #showControls { position: fixed; z-index: 3; right: 10px; bottom: max(10px, env(safe-area-inset-bottom)); }
+      #showControls[hidden], #hideControls[hidden], .panel[hidden] { display: none; }
+      .help {
+        top: max(8px, env(safe-area-inset-top)); bottom: auto; right: 8px;
+        font-size: 10px; padding: 5px 8px; pointer-events: none;
+      }
+      .desktopHelp { display: none; }
+      .touchHelp { display: inline; }
+      #intro { padding: 10px; align-items: center; }
+      .welcome { max-height: 94vh; max-height: 94dvh; overflow-y: auto; border-radius: 16px; }
+      .welcome-art { max-height: 110px; }
+      .welcome-copy { padding: 15px; }
+      .welcome h2 { font-size: 26px; margin: 5px 0 8px; }
+      .welcome p { font-size: 14px; margin-bottom: 8px; }
+      .benefits { margin: 8px 0; gap: 4px; font-size: 12px; }
+      .benefits span { padding: 4px 8px; }
+      #startButton { position: sticky; bottom: 0; width: 100%; min-height: 44px; }
+    }
+    @media (max-width: 700px) and (max-height: 500px) {
+      .panel { max-height: 48dvh; }
+      .welcome-art { display: none; }
+      .benefits { display: none; }
     }
   </style>
 </head>
@@ -164,22 +211,24 @@
   </section>
 
   <section class="panel">
-    <h1 class="panelTitle">Wildlife Smart Streetlight</h1>
-    <label for="season">Season</label>
+    <div class="panelHeader"><h1 class="panelTitle">Wildlife Smart Streetlight</h1><button id="hideControls" type="button">Hide</button></div>
+    <div class="environmentControls">
+    <div><label for="season">Season</label>
     <select id="season">
       <option value="spring">Spring</option>
       <option value="summer">Summer</option>
       <option value="fall">Fall</option>
       <option value="winter">Winter</option>
-    </select>
-    <label for="weather">Weather</label>
+    </select></div>
+    <div><label for="weather">Weather</label>
     <select id="weather">
       <option value="sunny">Clear / sunny</option>
       <option value="cloudy">Cloudy</option>
       <option value="rain">Rainy</option>
       <option value="snow" disabled>Snowy (Winter only)</option>
       <option value="fog">Foggy</option>
-    </select>
+    </select></div>
+    </div>
     <details class="extraSettings" open>
       <summary>Settings &amp; lux</summary>
       <p>Select up to two animals. The lamp uses the lower lux value; selecting a third replaces the oldest selection.</p>
@@ -196,7 +245,8 @@
     </details>
   </section>
 
-  <div class="help">Drag: look around · Scroll: zoom · Click an animal: detect</div>
+  <button id="showControls" type="button" hidden>Controls</button>
+  <div class="help"><span class="desktopHelp">Drag: look around · Scroll: zoom · Click an animal: detect</span><span class="touchHelp">Drag to rotate · Pinch to zoom · Tap an animal</span></div>
 
   <script type="module">
     import * as THREE from "three";
@@ -224,6 +274,18 @@
     controls.minDistance = 8;
     controls.maxDistance = 55;
     controls.maxPolarAngle = Math.PI * 0.48;
+    const compactScreen = () => matchMedia("(max-width: 700px), (pointer: coarse)").matches;
+    function resetCameraView() {
+      if (compactScreen()) {
+        camera.position.set(0, 13, 32);
+        controls.target.set(2, 2, 0);
+      } else {
+        camera.position.set(0, 9, 22);
+        controls.target.set(0, 1, 0);
+      }
+      controls.update();
+    }
+    resetCameraView();
 
     const ambient = new THREE.HemisphereLight("#b9d5ff", "#27311e", 1.4);
     scene.add(ambient);
@@ -916,15 +978,32 @@
         nextWaypoint(moving);
       }
       updateSelectionDisplay();
-      camera.position.set(0, 9, 22);
-      controls.target.set(0, 1, 0);
-      controls.update();
+      resetCameraView();
     });
 
     addEventListener("resize", () => {
+      if (!compactScreen()) {
+        document.querySelector(".panel").hidden = false;
+        document.querySelector("#showControls").hidden = true;
+      }
       camera.aspect = innerWidth / innerHeight;
       camera.updateProjectionMatrix();
       renderer.setSize(innerWidth, innerHeight);
+    });
+
+    const controlsPanel = document.querySelector(".panel");
+    const hideControls = document.querySelector("#hideControls");
+    const showControls = document.querySelector("#showControls");
+    if (matchMedia("(max-width: 700px), (pointer: coarse)").matches) {
+      document.querySelector(".extraSettings").open = false;
+    }
+    hideControls.addEventListener("click", () => {
+      controlsPanel.hidden = true;
+      showControls.hidden = false;
+    });
+    showControls.addEventListener("click", () => {
+      controlsPanel.hidden = false;
+      showControls.hidden = true;
     });
 
     let simulationRunning = false;
