@@ -37,7 +37,11 @@
       box-shadow: 0 8px 30px #0006;
       backdrop-filter: blur(8px);
     }
-    h1 { margin: 0 0 5px; font-size: 20px; }
+    .panel summary { cursor: pointer; font-size: 20px; font-weight: 750; }
+    .panel[open] summary { margin-bottom: 8px; }
+    .toggleHint { display: block; font-size: 12px; font-weight: 500; color: #a9c8dc; margin-left: 18px; }
+    .panel[open] .toggleHint::after { content: " · Click to collapse"; }
+    .panel:not([open]) .toggleHint::after { content: " · Click to expand"; }
     p { margin: 0 0 12px; color: #c3cee0; font-size: 13px; }
     label { display: block; margin: 10px 0 4px; font-weight: 650; }
     select, input[type="range"] {
@@ -96,8 +100,8 @@
 <body>
   <div id="scene"></div>
 
-  <section class="panel">
-    <h1>Wildlife Smart Streetlight</h1>
+  <details class="panel" open>
+    <summary>Wildlife Smart Streetlight <span class="toggleHint">Settings &amp; lux</span></summary>
     <p>Select up to two animals. The lamp uses the lower lux value; selecting a third replaces the oldest selection.</p>
 
     <label for="season">Season</label>
@@ -118,7 +122,7 @@
       <button id="resetButton" type="button">Reset to default</button>
       <div id="animalList"></div>
     </div>
-  </section>
+  </details>
 
   <div class="help">Drag: look around · Scroll: zoom · Click an animal: detect</div>
 
@@ -437,21 +441,67 @@
     }
     animals.forEach(createAnimal);
 
-    // Trees and bushes for a highway wildlife setting
-    const treeMaterial = new THREE.MeshStandardMaterial({ color: "#28583c", roughness: 1 });
-    const trunkMaterial = new THREE.MeshStandardMaterial({ color: "#62452d", roughness: 1 });
-    for (let i = 0; i < 30; i++) {
-      const side = i % 2 === 0 ? -1 : 1;
-      const z = -48 + i * 3.4;
-      const x = side * (13 + (i % 4) * 2);
-      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.27, 2.1, 8), trunkMaterial);
-      trunk.position.set(x, 1.05, z);
-      trunk.castShadow = true;
-      scene.add(trunk);
-      const crown = new THREE.Mesh(new THREE.ConeGeometry(1.5, 3.3, 8), treeMaterial);
-      crown.position.set(x, 3.25, z);
-      crown.castShadow = true;
-      scene.add(crown);
+    // Block trees built from cubes, with varied crowns and seasonal foliage.
+    const leafMaterial = new THREE.MeshStandardMaterial({ color: "#43834a", roughness: 1 });
+    const lightLeaf = new THREE.MeshStandardMaterial({ color: "#69a84f", roughness: 1 });
+    const darkLeaf = new THREE.MeshStandardMaterial({ color: "#315e37", roughness: 1 });
+    const trunkMaterial = new THREE.MeshStandardMaterial({ color: "#705039", roughness: 1 });
+    const unitBlock = new THREE.BoxGeometry(1, 1, 1);
+    const treeBlocks = new Map();
+    function treeBlock(x, y, z, sx, sy, sz, material) {
+      if (!treeBlocks.has(material)) treeBlocks.set(material, []);
+      const transform = new THREE.Matrix4().makeScale(sx, sy, sz);
+      transform.setPosition(x, y, z);
+      treeBlocks.get(material).push(transform);
+    }
+    let treeSeed = 721;
+    function treeRandom() {
+      treeSeed = (treeSeed * 16807) % 2147483647;
+      return (treeSeed - 1) / 2147483646;
+    }
+    for (const side of [-1, 1]) {
+      for (let z = -51; z < 53; z += 4.5 + treeRandom() * 2.5) {
+        const x = side * (19 + treeRandom() * 7);
+        const scale = 0.8 + treeRandom() * 0.6;
+        const blockSize = 0.85 * scale;
+        const trunkHeight = 2.7 * scale;
+        treeBlock(x, trunkHeight / 2, z, 0.72 * scale, trunkHeight, 0.72 * scale, trunkMaterial);
+        for (let layer = 0; layer < 3; layer++) {
+          const radius = layer === 0 ? 2 : layer === 1 ? 2 : 1;
+          for (let dx = -radius; dx <= radius; dx++) {
+            for (let dz = -radius; dz <= radius; dz++) {
+              if (Math.abs(dx) === radius && Math.abs(dz) === radius && treeRandom() < 0.7) continue;
+              const material = [leafMaterial, lightLeaf, darkLeaf][Math.floor(treeRandom() * 3)];
+              treeBlock(x + dx * blockSize, trunkHeight + (layer + 0.4) * blockSize,
+                z + dz * blockSize, blockSize, blockSize, blockSize, material);
+            }
+          }
+        }
+      }
+    }
+
+    for (const [material, transforms] of treeBlocks) {
+      const blocks = new THREE.InstancedMesh(unitBlock, material, transforms.length);
+      transforms.forEach((matrix, index) => blocks.setMatrixAt(index, matrix));
+      blocks.instanceMatrix.needsUpdate = true;
+      blocks.castShadow = true;
+      blocks.receiveShadow = true;
+      scene.add(blocks);
+    }
+
+    // Each animal steers toward changing waypoints within its own roadside area.
+    function nextWaypoint(moving) {
+      const side = Math.sign(moving.data.x) || 1;
+      const x = side * (9.1 + Math.random() * (moving.data.kind === "bird" ? 10 : 7));
+      const z = THREE.MathUtils.clamp(moving.group.position.z + (Math.random() - 0.5) * 26, -51, 51);
+      moving.destination.set(x, z);
+      moving.pause = 0;
+    }
+    for (const moving of movingAnimals) {
+      moving.destination = new THREE.Vector2();
+      moving.heading = Math.random() * Math.PI * 2;
+      moving.group.rotation.y = moving.heading;
+      nextWaypoint(moving);
     }
 
     const raycaster = new THREE.Raycaster();
@@ -521,7 +571,9 @@
     function applySeason(seasonName) {
       const colors = seasonColors[seasonName];
       ground.material.color.set(colors.ground);
-      treeMaterial.color.set(colors.trees);
+      leafMaterial.color.set(colors.trees);
+      lightLeaf.color.set(seasonName === "winter" ? "#dce8eb" : seasonName === "fall" ? "#e5a34b" : seasonName === "summer" ? "#579c43" : "#79b65a");
+      darkLeaf.color.set(seasonName === "winter" ? "#809798" : seasonName === "fall" ? "#854e2a" : "#315e37");
       scene.background.set(colors.sky);
       scene.fog.color.set(colors.sky);
     }
@@ -548,7 +600,10 @@
       timeSlider.value = "21";
       applySeason("spring");
       applyTime(21);
-      for (const moving of movingAnimals) moving.group.position.set(moving.data.x, moving.baseY, moving.data.z);
+      for (const moving of movingAnimals) {
+        moving.group.position.set(moving.data.x, moving.baseY, moving.data.z);
+        nextWaypoint(moving);
+      }
       updateSelectionDisplay();
       camera.position.set(0, 9, 22);
       controls.target.set(0, 1, 0);
@@ -568,8 +623,24 @@
       const elapsed = clock.elapsedTime;
       for (const moving of movingAnimals) {
         const { group, data, legs, wings, baseY } = moving;
-        group.position.z += data.speed * delta;
-        if (group.position.z > 52) group.position.z = -52;
+        const dx = moving.destination.x - group.position.x;
+        const dz = moving.destination.y - group.position.z;
+        const distance = Math.hypot(dx, dz);
+        if (distance < 1.1) {
+          moving.pause += delta;
+          if (moving.pause > 0.7 + data.phase % 1.5) nextWaypoint(moving);
+        } else {
+          const desired = Math.atan2(dx, dz);
+          const turn = Math.atan2(Math.sin(desired - moving.heading), Math.cos(desired - moving.heading));
+          moving.heading += THREE.MathUtils.clamp(turn, -2.8 * delta, 2.8 * delta);
+          group.rotation.y = moving.heading;
+          const step = Math.min(data.speed * delta, distance);
+          group.position.x += Math.sin(moving.heading) * step;
+          group.position.z += Math.cos(moving.heading) * step;
+          const side = Math.sign(data.x);
+          group.position.x = side * THREE.MathUtils.clamp(side * group.position.x, 9, 19);
+          group.position.z = THREE.MathUtils.clamp(group.position.z, -52, 52);
+        }
         const gait = elapsed * (data.kind === "bird" ? 7 : 8) + data.phase;
         if (data.kind === "bird") {
           group.position.y = baseY + Math.sin(gait * 0.55) * 0.12;
