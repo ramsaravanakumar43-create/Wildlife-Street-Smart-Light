@@ -177,7 +177,7 @@
       <option value="sunny">Clear / sunny</option>
       <option value="cloudy">Cloudy</option>
       <option value="rain">Rainy</option>
-      <option value="snow">Snowy</option>
+      <option value="snow" disabled>Snowy (Winter only)</option>
       <option value="fog">Foggy</option>
     </select>
 
@@ -793,7 +793,7 @@
       darkLeaf.color.set(seasonName === "winter" ? "#809798" : seasonName === "fall" ? "#854e2a" : "#315e37");
 
     }
-    document.querySelector("#season").addEventListener("change", event => applySeason(event.target.value));
+
     applySeason(document.querySelector("#season").value);
 
     // Weather and time jointly control the sky, visibility and road surface.
@@ -876,7 +876,16 @@
       }
     }
     scene.add(cloudGroup);
+    const seasonSelect = document.querySelector("#season");
+    const snowOption = weatherSelect.querySelector('option[value="snow"]');
+    function syncSnowAvailability() {
+      const winter = seasonSelect.value === "winter";
+      snowOption.disabled = !winter;
+      snowOption.textContent = winter ? "Snowy" : "Snowy (Winter only)";
+      if (!winter && weatherSelect.value === "snow") weatherSelect.value = "sunny";
+    }
     function applyWeather() {
+      syncSnowAvailability();
       const mode = weatherSelect.value;
       rain.visible = mode === "rain";
       snow.visible = mode === "snow";
@@ -884,6 +893,10 @@
       applyTime(Number(timeSlider.value));
       updatePrecipitation(0);
     }
+    seasonSelect.addEventListener("change", () => {
+      applySeason(seasonSelect.value);
+      applyWeather();
+    });
     weatherSelect.addEventListener("change", applyWeather);
     timeSlider.addEventListener("input", () => applyTime(Number(timeSlider.value)));
     applyWeather();
