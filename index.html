@@ -259,13 +259,20 @@
       return mesh;
     }
 
-    // Dashed road markings and shoulders
-    for (let z = -52; z < 55; z += 8) {
-      for (const x of [-3, 3]) makeBox(x, 0.11, z, 0.13, 0.025, 4, "#f2f0d6");
+    // Two separate carriageways with one lane each and a planted median.
+    road.geometry.dispose();
+    road.geometry = new THREE.BoxGeometry(4.4, 0.12, 110);
+    road.position.x = -3.2;
+    const oppositeRoad = road.clone();
+    oppositeRoad.position.x = 3.2;
+    scene.add(oppositeRoad);
+    for (const side of [-1, 1]) {
+      makeBox(side * 1.15, 0.11, 0, 0.1, 0.025, 108, "#e8bd54");
+      makeBox(side * 5.25, 0.11, 0, 0.12, 0.025, 108, "#e6e1c9");
+      for (let z = -50; z < 54; z += 5) {
+        makeBox(side * 0.45, 0.12, z, 0.28, 0.2, 0.45, "#62784a");
+      }
     }
-    for (const x of [-0.13, 0.13]) makeBox(x, 0.11, 0, 0.10, 0.025, 108, "#e8bd54");
-    makeBox(-5.65, 0.11, 0, 0.12, 0.025, 108, "#e6e1c9");
-    makeBox(5.65, 0.11, 0, 0.12, 0.025, 108, "#e6e1c9");
 
     // Guardrails along the road
     for (const side of [-1, 1]) {
@@ -607,8 +614,8 @@
         parts.push({ type: "tire", geometry: wheelGeo, matrix });
       }
     }
-    const lanes = [-4.5, -1.5, 1.5, 4.5];
-    const carsPerLane = 10;
+    const lanes = [-3.2, 3.2];
+    const carsPerLane = 3;
     const carCount = lanes.length * carsPerLane;
     const batches = Object.entries(trafficMaterials).map(([type, material]) => {
       const matching = parts.filter(part => part.type === type);
@@ -626,7 +633,7 @@
         for (let i = 0; i < carsPerLane; i++) {
           cars.push({
             x, direction,
-            z: -58 + i * 12.8 + lane * 0.55,
+            z: -45 + i * 40 + lane * 8,
             speed: 9 + lane * 0.8,
             color: new THREE.Color(carColors[(i * 3 + lane * 2) % carColors.length])
           });
@@ -639,8 +646,8 @@
     function drawTraffic(delta) {
       for (const car of cars) {
         car.z += car.direction * car.speed * delta;
-        if (car.z > 70) car.z -= 128;
-        if (car.z < -70) car.z += 128;
+        if (car.z > 60) car.z -= 120;
+        if (car.z < -60) car.z += 120;
       }
       for (const batch of batches) {
         let index = 0;
