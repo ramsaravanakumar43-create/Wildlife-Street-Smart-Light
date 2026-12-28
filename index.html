@@ -251,8 +251,9 @@
 
     // Dashed road markings and shoulders
     for (let z = -52; z < 55; z += 8) {
-      makeBox(0, 0.11, z, 0.16, 0.025, 4, "#f2f0d6");
+      for (const x of [-3, 3]) makeBox(x, 0.11, z, 0.13, 0.025, 4, "#f2f0d6");
     }
+    for (const x of [-0.13, 0.13]) makeBox(x, 0.11, 0, 0.10, 0.025, 108, "#e8bd54");
     makeBox(-5.65, 0.11, 0, 0.12, 0.025, 108, "#e6e1c9");
     makeBox(5.65, 0.11, 0, 0.12, 0.025, 108, "#e6e1c9");
 
@@ -565,77 +566,86 @@
     }
     animals.forEach(createAnimal);
 
-    // Highway traffic travels in two lanes. Cars enter from the ends of the road.
-    const carColors = ["#387ca5", "#aa5342", "#b5b6ac", "#465369", "#d09a42"];
-    const tireMat = new THREE.MeshStandardMaterial({ color: "#171c23" });
-    const windowMat = new THREE.MeshStandardMaterial({ color: "#263e50", roughness: 0.22, metalness: 0.3 });
-    const headMat = new THREE.MeshStandardMaterial({ color: "#fff0ba", emissive: "#ffe7a0", emissiveIntensity: 2 });
-    const tailMat = new THREE.MeshStandardMaterial({ color: "#d82f26", emissive: "#b52115", emissiveIntensity: 1 });
+    // Four lanes of traffic, drawn in batches to keep the simulation responsive.
+    const carColors = ["#387ca5", "#aa5342", "#b5b6ac", "#465369", "#d09a42", "#67836c", "#ece6d7"];
     const carBox = new THREE.BoxGeometry(1, 1, 1);
-    const wheelGeo = new THREE.CylinderGeometry(0.31, 0.31, 0.2, 12);
-    function makeCar(color) {
-      const car = new THREE.Group();
-      const paint = new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.18 });
-      function part(mat, x, y, z, w, h, d) {
-        return makePart(car, carBox, mat, [x, y, z], [w, h, d]);
-      }
-      part(paint, 0, 0.68, 0, 1.72, 0.58, 3.65);
-      part(paint, 0, 1.11, -0.18, 1.48, 0.55, 1.95);
-      part(windowMat, 0, 1.21, 0.79, 1.34, 0.38, 0.04);
-      part(windowMat, 0, 1.21, -1.17, 1.34, 0.38, 0.04);
-      for (const side of [-1, 1]) {
-        part(windowMat, side * 0.75, 1.2, -0.17, 0.035, 0.34, 1.65);
-        part(headMat, side * 0.55, 0.71, 1.84, 0.4, 0.18, 0.045);
-        part(tailMat, side * 0.56, 0.71, -1.84, 0.36, 0.17, 0.045);
-        for (const z of [-1.13, 1.13]) {
-          const wheel = makePart(car, wheelGeo, tireMat, [side * 0.84, 0.39, z]);
-          wheel.rotation.z = Math.PI / 2;
-        }
-      }
-      scene.add(car);
-      car.visible = false;
-      return { group: car, active: false, direction: 1, speed: 0 };
+    const wheelGeo = new THREE.CylinderGeometry(0.31, 0.31, 0.2, 10);
+    const trafficMaterials = {
+      tire: new THREE.MeshStandardMaterial({ color: "#171c23" }),
+      glass: new THREE.MeshStandardMaterial({ color: "#263e50", roughness: 0.25 }),
+      head: new THREE.MeshStandardMaterial({ color: "#fff0ba", emissive: "#ffe7a0", emissiveIntensity: 2 }),
+      tail: new THREE.MeshStandardMaterial({ color: "#d82f26", emissive: "#b52115", emissiveIntensity: 1 }),
+      paint: new THREE.MeshStandardMaterial({ color: "#ffffff", roughness: 0.45, metalness: 0.18 })
+    };
+    const parts = [];
+    function carPart(type, x, y, z, w, h, d) {
+      const matrix = new THREE.Matrix4().makeScale(w, h, d);
+      matrix.setPosition(x, y, z);
+      parts.push({ type, geometry: carBox, matrix });
     }
-    const traffic = Array.from({ length: 16 }, (_, i) => makeCar(carColors[i % carColors.length]));
-    let trafficTimer = 0.8;
-    const laneSpeed = direction => direction === 1 ? 11 : 12;
-    function placeCar(car, direction, z) {
-      car.direction = direction;
-      car.speed = laneSpeed(direction);
-      car.group.position.set(direction * 3.1, 0.08, z);
-      car.group.rotation.y = direction === 1 ? 0 : Math.PI;
-      car.group.visible = car.active = true;
+    carPart("paint", 0, 0.68, 0, 1.72, 0.58, 3.65);
+    carPart("paint", 0, 1.11, -0.18, 1.48, 0.55, 1.95);
+    carPart("glass", 0, 1.21, 0.79, 1.34, 0.38, 0.04);
+    carPart("glass", 0, 1.21, -1.17, 1.34, 0.38, 0.04);
+    for (const side of [-1, 1]) {
+      carPart("glass", side * 0.75, 1.2, -0.17, 0.035, 0.34, 1.65);
+      carPart("head", side * 0.55, 0.71, 1.84, 0.4, 0.18, 0.045);
+      carPart("tail", side * 0.56, 0.71, -1.84, 0.36, 0.17, 0.045);
+      for (const z of [-1.13, 1.13]) {
+        const matrix = new THREE.Matrix4().makeRotationZ(Math.PI / 2);
+        matrix.setPosition(side * 0.84, 0.39, z);
+        parts.push({ type: "tire", geometry: wheelGeo, matrix });
+      }
     }
+    const lanes = [-4.5, -1.5, 1.5, 4.5];
+    const carsPerLane = 10;
+    const carCount = lanes.length * carsPerLane;
+    const batches = Object.entries(trafficMaterials).map(([type, material]) => {
+      const matching = parts.filter(part => part.type === type);
+      const mesh = new THREE.InstancedMesh(matching[0].geometry, material, carCount * matching.length);
+      mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      mesh.frustumCulled = false;
+      scene.add(mesh);
+      return { type, mesh, parts: matching };
+    });
+    const cars = [];
     function resetTraffic() {
-      for (const car of traffic) car.group.visible = car.active = false;
-      let index = 0;
-      for (const direction of [-1, 1]) {
-        for (const z of [-44, -22, 0, 22, 44]) {
-          placeCar(traffic[index++], direction, z);
+      cars.length = 0;
+      lanes.forEach((x, lane) => {
+        const direction = Math.sign(x);
+        for (let i = 0; i < carsPerLane; i++) {
+          cars.push({
+            x, direction,
+            z: -58 + i * 12.8 + lane * 0.55,
+            speed: 9 + lane * 0.8,
+            color: new THREE.Color(carColors[(i * 3 + lane * 2) % carColors.length])
+          });
         }
-      }
-      trafficTimer = 0.8;
+      });
+      drawTraffic(0);
     }
-    function updateTraffic(delta) {
-      for (const car of traffic) {
-        if (!car.active) continue;
-        car.group.position.z += car.direction * car.speed * delta;
-        if (Math.abs(car.group.position.z) > 60) car.group.visible = car.active = false;
+    const carTransform = new THREE.Matrix4();
+    const partTransform = new THREE.Matrix4();
+    function drawTraffic(delta) {
+      for (const car of cars) {
+        car.z += car.direction * car.speed * delta;
+        if (car.z > 70) car.z -= 128;
+        if (car.z < -70) car.z += 128;
       }
-      trafficTimer -= delta;
-      if (trafficTimer <= 0) {
-        const directions = Math.random() < 0.5 ? [1, -1] : [-1, 1];
-        const car = traffic.find(item => !item.active);
-        for (const direction of directions) {
-          const entry = -direction * 58;
-          const clear = traffic.every(item => !item.active || item.direction !== direction ||
-            Math.abs(item.group.position.z - entry) >= 20);
-          if (car && clear) {
-            placeCar(car, direction, entry);
-            break;
+      for (const batch of batches) {
+        let index = 0;
+        for (const car of cars) {
+          carTransform.makeRotationY(car.direction === 1 ? 0 : Math.PI);
+          carTransform.setPosition(car.x, 0.08, car.z);
+          for (const part of batch.parts) {
+            partTransform.multiplyMatrices(carTransform, part.matrix);
+            batch.mesh.setMatrixAt(index, partTransform);
+            if (batch.type === "paint") batch.mesh.setColorAt(index, car.color);
+            index++;
           }
         }
-        trafficTimer = 0.8 + Math.random() * 0.7;
+        batch.mesh.instanceMatrix.needsUpdate = true;
+        if (batch.mesh.instanceColor) batch.mesh.instanceColor.needsUpdate = true;
       }
     }
     resetTraffic();
@@ -834,7 +844,7 @@
       const delta = Math.min(clock.getDelta(), 0.05);
       const elapsed = clock.elapsedTime;
       renderLamp(delta);
-      if (simulationRunning) updateTraffic(delta);
+      if (simulationRunning) drawTraffic(delta);
       if (simulationRunning) for (const moving of movingAnimals) {
         const { group, data, legs, wings, baseY } = moving;
         const dx = moving.destination.x - group.position.x;
