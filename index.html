@@ -596,27 +596,49 @@
       car.visible = false;
       return { group: car, active: false, direction: 1, speed: 0 };
     }
-    const traffic = carColors.map(makeCar);
-    let trafficTimer = 1;
-    function updateTraffic(delta) {
-      trafficTimer -= delta;
-      if (trafficTimer <= 0) {
-        const car = traffic.find(item => !item.active);
-        if (car) {
-          car.direction = Math.random() < 0.5 ? 1 : -1;
-          car.speed = 10 + Math.random() * 4;
-          car.group.position.set(car.direction * 3.1, 0.08, -car.direction * 58);
-          car.group.rotation.y = car.direction === 1 ? 0 : Math.PI;
-          car.group.visible = car.active = true;
+    const traffic = Array.from({ length: 16 }, (_, i) => makeCar(carColors[i % carColors.length]));
+    let trafficTimer = 0.8;
+    const laneSpeed = direction => direction === 1 ? 11 : 12;
+    function placeCar(car, direction, z) {
+      car.direction = direction;
+      car.speed = laneSpeed(direction);
+      car.group.position.set(direction * 3.1, 0.08, z);
+      car.group.rotation.y = direction === 1 ? 0 : Math.PI;
+      car.group.visible = car.active = true;
+    }
+    function resetTraffic() {
+      for (const car of traffic) car.group.visible = car.active = false;
+      let index = 0;
+      for (const direction of [-1, 1]) {
+        for (const z of [-44, -22, 0, 22, 44]) {
+          placeCar(traffic[index++], direction, z);
         }
-        trafficTimer = 4 + Math.random() * 6;
       }
+      trafficTimer = 0.8;
+    }
+    function updateTraffic(delta) {
       for (const car of traffic) {
         if (!car.active) continue;
         car.group.position.z += car.direction * car.speed * delta;
         if (Math.abs(car.group.position.z) > 60) car.group.visible = car.active = false;
       }
+      trafficTimer -= delta;
+      if (trafficTimer <= 0) {
+        const directions = Math.random() < 0.5 ? [1, -1] : [-1, 1];
+        const car = traffic.find(item => !item.active);
+        for (const direction of directions) {
+          const entry = -direction * 58;
+          const clear = traffic.every(item => !item.active || item.direction !== direction ||
+            Math.abs(item.group.position.z - entry) >= 20);
+          if (car && clear) {
+            placeCar(car, direction, entry);
+            break;
+          }
+        }
+        trafficTimer = 0.8 + Math.random() * 0.7;
+      }
     }
+    resetTraffic();
 
     // Block trees built from cubes, with varied crowns and seasonal foliage.
     const leafMaterial = new THREE.MeshStandardMaterial({ color: "#43834a", roughness: 1 });
@@ -771,6 +793,7 @@
 
     document.querySelector("#resetButton").addEventListener("click", () => {
       selectedAnimals.length = 0;
+      resetTraffic();
       document.querySelector("#season").value = "spring";
       timeSlider.value = "21";
       applySeason("spring");
