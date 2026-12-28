@@ -84,6 +84,29 @@
       border-color: #7de2ff;
       background: #31566b;
     }
+    #intro {
+      position: fixed; inset: 0; z-index: 5; display: grid; place-items: center;
+      padding: 20px; overflow: auto; background: #07121ce8;
+    }
+    #intro[hidden] { display: none; }
+    .welcome {
+      width: min(720px, 100%); margin: auto; overflow: hidden;
+      border: 1px solid #45606c; border-radius: 24px;
+      background: linear-gradient(150deg, #173341, #101d2c);
+      box-shadow: 0 20px 80px #0009;
+    }
+    .welcome-art { display: block; width: 100%; height: auto; }
+    .welcome-copy { padding: clamp(20px, 4vw, 38px); }
+    .eyebrow { color: #8fe2c1; font-size: 12px; font-weight: 750; letter-spacing: .16em; }
+    .welcome h2 { font-size: clamp(28px, 5vw, 48px); line-height: 1.05; margin: 9px 0 14px; }
+    .welcome p { font-size: 16px; color: #d4e4e8; }
+    .benefits { display: flex; flex-wrap: wrap; gap: 8px; margin: 18px 0; }
+    .benefits span { padding: 7px 11px; border-radius: 20px; background: #ffffff12; color: #a9edcf; }
+    #startButton, #introButton {
+      cursor: pointer; border: 0; border-radius: 10px; padding: 10px 16px;
+      font: inherit; font-weight: 700; color: #10251e; background: #8fe2c1;
+    }
+    #introButton { margin-top: 10px; width: 100%; }
     .help {
       position: fixed;
       z-index: 2;
@@ -99,6 +122,43 @@
 </head>
 <body>
   <div id="scene"></div>
+
+  <section id="intro" aria-labelledby="welcomeTitle">
+    <div class="welcome">
+      <svg class="welcome-art" viewBox="0 0 720 240" role="img" aria-label="Illustration of a lit highway through a forest at dusk">
+        <defs>
+          <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#142541"/><stop offset="1" stop-color="#548c87"/></linearGradient>
+          <radialGradient id="beam"><stop stop-color="#ffeab1" stop-opacity=".85"/><stop offset="1" stop-color="#ffeab1" stop-opacity="0"/></radialGradient>
+        </defs>
+        <path fill="url(#sky)" d="M0 0h720v240H0z"/>
+        <circle cx="570" cy="47" r="23" fill="#f3e8c0"/>
+        <g fill="#d5e7ed"><circle cx="90" cy="24" r="2"/><circle cx="208" cy="39" r="2"/><circle cx="330" cy="18" r="2"/><circle cx="470" cy="33" r="2"/></g>
+        <path d="M0 115l80-40 70 25 90-42 90 48 100-39 100 45 80-32 110 30v130H0z" fill="#315e55"/>
+        <path d="M0 142l100-35 100 29 120-39 110 39 110-32 100 25 80-21v132H0z" fill="#244c3f"/>
+        <path d="M330 116h60l200 124H125z" fill="#303946"/>
+        <path d="M335 122L150 240m234-118 180 118" stroke="#c9c6aa" stroke-width="3"/>
+        <path d="M360 126l-1 10m-1 9-2 15m-2 13-3 22m-2 15-4 30" stroke="#e7d899" stroke-width="4"/>
+        <g fill="#173d31">
+          <path d="M25 167v-32h-12v-16h10v-19h23v15h10v24H37v28z"/>
+          <path d="M92 157v-39H77v-17h12V80h27v17h15v23h-26v37z"/>
+          <path d="M630 166v-41h-13v-21h12V83h26v18h15v25h-26v40z"/>
+          <path d="M680 170v-33h-12v-23h10V95h24v18h14v25h-24v32z"/>
+        </g>
+        <ellipse cx="455" cy="181" rx="67" ry="30" fill="url(#beam)"/>
+        <path d="M482 171V77h-32" fill="none" stroke="#26333c" stroke-width="7"/>
+        <path d="M439 77h19" stroke="#ffe0a0" stroke-width="7" stroke-linecap="round"/>
+        <path d="M450 81l-42 92h89z" fill="#ffe3a1" opacity=".13"/>
+      </svg>
+      <div class="welcome-copy">
+        <div class="eyebrow">INTERACTIVE ENVIRONMENT PROJECT</div>
+        <h2 id="welcomeTitle">Wildlife Smart Streetlight</h2>
+        <p>Adaptive lighting changes the brightness of highway streetlights when wildlife is detected. Lower light levels can reduce disturbance to animals and light pollution in surrounding habitats while keeping the road illuminated.</p>
+        <div class="benefits"><span>Protect wildlife</span><span>Reduce light pollution</span><span>Save energy</span></div>
+        <p>Explore the highway, select animals, and see how the lamp responds. The lux settings in this demo are illustrative.</p>
+        <button id="startButton" type="button">Start simulation →</button>
+      </div>
+    </div>
+  </section>
 
   <details class="panel" open>
     <summary>Wildlife Smart Streetlight <span class="toggleHint">Settings &amp; lux</span></summary>
@@ -121,6 +181,7 @@
       <div>Streetlamp output: <strong id="lampValue">Low / standby</strong></div>
       <button id="resetButton" type="button">Reset to default</button>
       <div id="animalList"></div>
+      <button id="introButton" type="button">Show introduction</button>
     </div>
   </details>
 
@@ -480,22 +541,22 @@
       target.userData.animal = data;
       group.add(target);
       const tagCanvas = document.createElement("canvas");
-      tagCanvas.width = 320;
-      tagCanvas.height = 64;
+      tagCanvas.width = 512;
+      tagCanvas.height = 112;
       const tagContext = tagCanvas.getContext("2d");
       tagContext.fillStyle = "rgba(12, 20, 31, 0.78)";
       tagContext.beginPath();
-      tagContext.roundRect(3, 3, 314, 58, 18);
+      tagContext.roundRect(4, 4, 504, 104, 22);
       tagContext.fill();
       tagContext.fillStyle = "#ffffff";
-      tagContext.font = "bold 27px system-ui, sans-serif";
+      tagContext.font = "bold 43px system-ui, sans-serif";
       tagContext.textAlign = "center";
       tagContext.textBaseline = "middle";
-      tagContext.fillText(data.name, 160, 32, 300);
+      tagContext.fillText(data.name, 256, 56, 484);
       const tagTexture = new THREE.CanvasTexture(tagCanvas);
       tagTexture.colorSpace = THREE.SRGBColorSpace;
       const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tagTexture, transparent: true, depthWrite: false }));
-      tag.scale.set(2.1, 0.42, 1);
+      tag.scale.set(3.6, 0.79, 1);
       tag.position.set(0, data.kind === "bird" ? 1.25 : data.horns ? 2.55 : 2.05, 0);
       group.add(tag);
       clickable.push(target);
@@ -503,6 +564,59 @@
       movingAnimals.push({ group, data, legs, wings, baseY: group.position.y });
     }
     animals.forEach(createAnimal);
+
+    // Highway traffic travels in two lanes. Cars enter from the ends of the road.
+    const carColors = ["#387ca5", "#aa5342", "#b5b6ac", "#465369", "#d09a42"];
+    const tireMat = new THREE.MeshStandardMaterial({ color: "#171c23" });
+    const windowMat = new THREE.MeshStandardMaterial({ color: "#263e50", roughness: 0.22, metalness: 0.3 });
+    const headMat = new THREE.MeshStandardMaterial({ color: "#fff0ba", emissive: "#ffe7a0", emissiveIntensity: 2 });
+    const tailMat = new THREE.MeshStandardMaterial({ color: "#d82f26", emissive: "#b52115", emissiveIntensity: 1 });
+    const carBox = new THREE.BoxGeometry(1, 1, 1);
+    const wheelGeo = new THREE.CylinderGeometry(0.31, 0.31, 0.2, 12);
+    function makeCar(color) {
+      const car = new THREE.Group();
+      const paint = new THREE.MeshStandardMaterial({ color, roughness: 0.45, metalness: 0.18 });
+      function part(mat, x, y, z, w, h, d) {
+        return makePart(car, carBox, mat, [x, y, z], [w, h, d]);
+      }
+      part(paint, 0, 0.68, 0, 1.72, 0.58, 3.65);
+      part(paint, 0, 1.11, -0.18, 1.48, 0.55, 1.95);
+      part(windowMat, 0, 1.21, 0.79, 1.34, 0.38, 0.04);
+      part(windowMat, 0, 1.21, -1.17, 1.34, 0.38, 0.04);
+      for (const side of [-1, 1]) {
+        part(windowMat, side * 0.75, 1.2, -0.17, 0.035, 0.34, 1.65);
+        part(headMat, side * 0.55, 0.71, 1.84, 0.4, 0.18, 0.045);
+        part(tailMat, side * 0.56, 0.71, -1.84, 0.36, 0.17, 0.045);
+        for (const z of [-1.13, 1.13]) {
+          const wheel = makePart(car, wheelGeo, tireMat, [side * 0.84, 0.39, z]);
+          wheel.rotation.z = Math.PI / 2;
+        }
+      }
+      scene.add(car);
+      car.visible = false;
+      return { group: car, active: false, direction: 1, speed: 0 };
+    }
+    const traffic = carColors.map(makeCar);
+    let trafficTimer = 1;
+    function updateTraffic(delta) {
+      trafficTimer -= delta;
+      if (trafficTimer <= 0) {
+        const car = traffic.find(item => !item.active);
+        if (car) {
+          car.direction = Math.random() < 0.5 ? 1 : -1;
+          car.speed = 10 + Math.random() * 4;
+          car.group.position.set(car.direction * 3.1, 0.08, -car.direction * 58);
+          car.group.rotation.y = car.direction === 1 ? 0 : Math.PI;
+          car.group.visible = car.active = true;
+        }
+        trafficTimer = 4 + Math.random() * 6;
+      }
+      for (const car of traffic) {
+        if (!car.active) continue;
+        car.group.position.z += car.direction * car.speed * delta;
+        if (Math.abs(car.group.position.z) > 60) car.group.visible = car.active = false;
+      }
+    }
 
     // Block trees built from cubes, with varied crowns and seasonal foliage.
     const leafMaterial = new THREE.MeshStandardMaterial({ color: "#43834a", roughness: 1 });
@@ -677,13 +791,28 @@
       renderer.setSize(innerWidth, innerHeight);
     });
 
+    let simulationRunning = false;
+    const intro = document.querySelector("#intro");
+    document.querySelector("#startButton").addEventListener("click", () => {
+      intro.hidden = true;
+      simulationRunning = true;
+      renderer.domElement.focus();
+    });
+    document.querySelector("#introButton").addEventListener("click", () => {
+      simulationRunning = false;
+      intro.hidden = false;
+      document.querySelector("#startButton").focus();
+    });
+    renderer.domElement.tabIndex = 0;
+
     const clock = new THREE.Clock();
     function animate() {
       requestAnimationFrame(animate);
       const delta = Math.min(clock.getDelta(), 0.05);
       const elapsed = clock.elapsedTime;
       renderLamp(delta);
-      for (const moving of movingAnimals) {
+      if (simulationRunning) updateTraffic(delta);
+      if (simulationRunning) for (const moving of movingAnimals) {
         const { group, data, legs, wings, baseY } = moving;
         const dx = moving.destination.x - group.position.x;
         const dz = moving.destination.y - group.position.z;
