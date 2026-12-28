@@ -172,6 +172,15 @@
       <option value="winter">Winter</option>
     </select>
 
+    <label for="weather">Weather</label>
+    <select id="weather">
+      <option value="sunny">Clear / sunny</option>
+      <option value="cloudy">Cloudy</option>
+      <option value="rain">Rainy</option>
+      <option value="snow">Snowy</option>
+      <option value="fog">Foggy</option>
+    </select>
+
     <label for="time">Time: <span id="timeLabel">9:00 PM</span></label>
     <input id="time" type="range" min="0" max="23" value="21">
 
@@ -214,7 +223,8 @@
     controls.maxDistance = 55;
     controls.maxPolarAngle = Math.PI * 0.48;
 
-    scene.add(new THREE.HemisphereLight("#b9d5ff", "#27311e", 1.4));
+    const ambient = new THREE.HemisphereLight("#b9d5ff", "#27311e", 1.4);
+    scene.add(ambient);
     const moon = new THREE.DirectionalLight("#c5d6ff", 1.1);
     moon.position.set(-10, 20, 10);
     scene.add(moon);
@@ -781,33 +791,111 @@
       leafMaterial.color.set(colors.trees);
       lightLeaf.color.set(seasonName === "winter" ? "#dce8eb" : seasonName === "fall" ? "#e5a34b" : seasonName === "summer" ? "#579c43" : "#79b65a");
       darkLeaf.color.set(seasonName === "winter" ? "#809798" : seasonName === "fall" ? "#854e2a" : "#315e37");
-      scene.background.set(colors.sky);
-      scene.fog.color.set(colors.sky);
+
     }
     document.querySelector("#season").addEventListener("change", event => applySeason(event.target.value));
     applySeason(document.querySelector("#season").value);
 
-    // Time of day adjusts ambient light and sky darkness.
+    // Weather and time jointly control the sky, visibility and road surface.
     const timeSlider = document.querySelector("#time");
     const timeLabel = document.querySelector("#timeLabel");
+    const weatherSelect = document.querySelector("#weather");
+    const weatherSettings = {
+      sunny:  { sky: "#729ac4", light: 1, fog: 0.009, wet: 0.95 },
+      cloudy: { sky: "#82909e", light: 0.65, fog: 0.013, wet: 0.9 },
+      rain:   { sky: "#596978", light: 0.45, fog: 0.022, wet: 0.22 },
+      snow:   { sky: "#a4b1bf", light: 0.65, fog: 0.024, wet: 0.72 },
+      fog:    { sky: "#a0acb3", light: 0.55, fog: 0.045, wet: 0.65 }
+    };
+    scene.fog = new THREE.FogExp2("#101827", 0.009);
+    const weatherNight = new THREE.Color("#101827");
     function applyTime(hour) {
       const shownHour = hour % 12 || 12;
       timeLabel.textContent = `${shownHour}:00 ${hour < 12 ? "AM" : "PM"}`;
       const daylight = Math.max(0, Math.sin((hour - 6) / 12 * Math.PI));
-      moon.intensity = 0.35 + daylight * 1.5;
-      scene.background.set(daylight > 0.2 ? "#7297bf" : "#101827");
+      const weather = weatherSettings[weatherSelect.value];
+      moon.intensity = (0.35 + daylight * 1.5) * weather.light;
+      ambient.intensity = 1.4 * (0.65 + 0.35 * weather.light);
+      scene.background.copy(weatherNight).lerp(new THREE.Color(weather.sky), Math.min(1, daylight * 2.5));
+      if (weatherSelect.value === "fog") scene.background.lerp(new THREE.Color("#85939c"), 0.35);
       scene.fog.color.copy(scene.background);
+      scene.fog.density = weather.fog;
+      road.material.roughness = weather.wet;
     }
+
+    // Instanced particles create rain and snow around the highway.
+    const particleCount = 1800;
+    const rain = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.025, 0.85, 0.025),
+      new THREE.MeshBasicMaterial({ color: "#b8d8ed", transparent: true, opacity: 0.55 }),
+      particleCount
+    );
+    const snow = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(0.11, 0.11, 0.11),
+      new THREE.MeshStandardMaterial({ color: "#ffffff" }),
+      particleCount
+    );
+    rain.frustumCulled = snow.frustumCulled = false;
+    rain.visible = snow.visible = false;
+    scene.add(rain, snow);
+    const particles = Array.from({ length: particleCount }, () => ({
+      x: (Math.random() - 0.5) * 70,
+      y: Math.random() * 25,
+      z: (Math.random() - 0.5) * 100
+    }));
+    const particleMatrix = new THREE.Matrix4();
+    function updatePrecipitation(delta) {
+      const mode = weatherSelect.value;
+      if (mode !== "rain" && mode !== "snow") return;
+      const mesh = mode === "rain" ? rain : snow;
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        p.y -= delta * (mode === "rain" ? 17 : 2.1);
+        p.x += delta * (mode === "rain" ? 1.8 : 0.8 * Math.sin(p.z + p.y));
+        if (p.y < 0) { p.y = 25; p.x = (Math.random() - 0.5) * 70; }
+        if (p.x > 35) p.x = -35;
+        particleMatrix.makeRotationZ(mode === "rain" ? -0.1 : 0);
+        particleMatrix.setPosition(p.x, p.y, p.z);
+        mesh.setMatrixAt(i, particleMatrix);
+      }
+      mesh.instanceMatrix.needsUpdate = true;
+    }
+
+    // Block clouds sit beyond the roadside trees.
+    const cloudGroup = new THREE.Group();
+    const cloudMaterial = new THREE.MeshStandardMaterial({ color: "#a6b2bd", roughness: 1 });
+    const cloudGeometry = new THREE.BoxGeometry(1, 1, 1);
+    for (let i = 0; i < 20; i++) {
+      const x = -48 + (i % 5) * 24;
+      const z = -52 + Math.floor(i / 5) * 28;
+      for (let j = 0; j < 3; j++) {
+        const cloud = new THREE.Mesh(cloudGeometry, cloudMaterial);
+        cloud.position.set(x + j * 3, 19 + (j === 1 ? 1 : 0), z);
+        cloud.scale.set(5, j === 1 ? 2.1 : 1.2, 4);
+        cloudGroup.add(cloud);
+      }
+    }
+    scene.add(cloudGroup);
+    function applyWeather() {
+      const mode = weatherSelect.value;
+      rain.visible = mode === "rain";
+      snow.visible = mode === "snow";
+      cloudGroup.visible = mode !== "sunny";
+      applyTime(Number(timeSlider.value));
+      updatePrecipitation(0);
+    }
+    weatherSelect.addEventListener("change", applyWeather);
     timeSlider.addEventListener("input", () => applyTime(Number(timeSlider.value)));
-    applyTime(Number(timeSlider.value));
+    applyWeather();
 
     document.querySelector("#resetButton").addEventListener("click", () => {
       selectedAnimals.length = 0;
       resetTraffic();
       document.querySelector("#season").value = "spring";
       timeSlider.value = "21";
+      weatherSelect.value = "sunny";
       applySeason("spring");
-      applyTime(21);
+      applyWeather();
       for (const moving of movingAnimals) {
         moving.group.position.set(moving.data.x, moving.baseY, moving.data.z);
         nextWaypoint(moving);
@@ -844,6 +932,7 @@
       const delta = Math.min(clock.getDelta(), 0.05);
       const elapsed = clock.elapsedTime;
       renderLamp(delta);
+      if (simulationRunning) updatePrecipitation(delta);
       if (simulationRunning) drawTraffic(delta);
       if (simulationRunning) for (const moving of movingAnimals) {
         const { group, data, legs, wings, baseY } = moving;
