@@ -90,6 +90,22 @@
     #scene canvas { display: block; touch-action: none; outline: none; }
     .panelHeader { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     #hideControls, #showControls, .touchHelp { display: none; }
+    .modeCards { display: grid; gap: 10px; margin: 16px 0; }
+    .modeCard {
+      display: flex; gap: 12px; align-items: flex-start; padding: 14px; margin: 0;
+      border: 1px solid #496477; border-radius: 12px; cursor: pointer; background: #ffffff09;
+    }
+    .modeCard:has(input:checked) { border-color: #8fe2c1; background: #8fe2c116; }
+    .modeCard input { accent-color: #8fe2c1; margin-top: 5px; }
+    .modeCard strong, .modeCard small { display: block; }
+    .modeCard small { margin-top: 4px; color: #d4e4e8; font-size: 14px; font-weight: 400; }
+    .modeActions { display: flex; gap: 10px; }
+    #continueButton, #backButton, #modeButton {
+      border: 1px solid #52667c; border-radius: 9px; padding: 9px 12px;
+      background: #26364c; color: white; font: inherit; cursor: pointer;
+    }
+    #modeButton { margin: 4px 0; font-size: 13px; }
+    #intro [hidden] { display: none !important; }
     #intro {
       position: fixed; inset: 0; z-index: 5; display: grid; place-items: center;
       padding: 20px; overflow: auto; background: #07121ce8;
@@ -161,7 +177,7 @@
       .welcome p { font-size: 14px; margin-bottom: 8px; }
       .benefits { margin: 8px 0; gap: 4px; font-size: 12px; }
       .benefits span { padding: 4px 8px; }
-      #startButton { position: sticky; bottom: 0; width: 100%; min-height: 44px; }
+      #startButton, #continueButton { position: sticky; bottom: 0; width: 100%; min-height: 44px; }
     }
     @media (max-width: 700px) and (max-height: 500px) {
       .panel { max-height: 48dvh; }
@@ -200,18 +216,37 @@
         <path d="M450 81l-42 92h89z" fill="#ffe3a1" opacity=".13"/>
       </svg>
       <div class="welcome-copy">
+        <div id="introPage">
         <div class="eyebrow">INTERACTIVE ENVIRONMENT PROJECT</div>
         <h2 id="welcomeTitle">Wildlife Smart Streetlight</h2>
         <p>Adaptive lighting changes the brightness of highway streetlights when wildlife is detected. Lower light levels can reduce disturbance to animals and light pollution in surrounding habitats while keeping the road illuminated.</p>
         <div class="benefits"><span>Protect wildlife</span><span>Reduce light pollution</span><span>Save energy</span></div>
         <p>Explore the highway, select animals, and see how the lamp responds. The lux settings in this demo are illustrative.</p>
-        <button id="startButton" type="button">Start simulation →</button>
+        <button id="continueButton" type="button">Choose a mode →</button>
+        </div>
+        <div id="modePage" hidden>
+          <div class="eyebrow">SIMULATION MODES</div>
+          <h2>Choose your experience</h2>
+          <div class="modeCards">
+            <label class="modeCard"><input type="radio" name="mode" value="choice" checked>
+              <span><strong>Choice Mode</strong><small>Click animals to see their example lux and light color. Select up to two to compare the lamp response.</small></span>
+            </label>
+            <label class="modeCard"><input type="radio" name="mode" value="real">
+              <span><strong>Real-World Mode</strong><small>Animals walk toward the streetlight on their own. The lamp detects nearby wildlife and automatically changes its brightness and color.</small></span>
+            </label>
+          </div>
+          <div class="modeActions">
+            <button id="backButton" type="button">Back</button>
+            <button id="startButton" type="button">Start simulation →</button>
+          </div>
+        </div>
       </div>
     </div>
   </section>
 
   <section class="panel">
     <div class="panelHeader"><h1 class="panelTitle">Wildlife Smart Streetlight</h1><button id="hideControls" type="button">Hide</button></div>
+    <button id="modeButton" type="button">Mode: Choice</button>
     <div class="environmentControls">
     <div><label for="season">Season</label>
     <select id="season">
@@ -821,6 +856,7 @@
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     const selectedAnimals = [];
+    let activeMode = "choice";
 
     function updateSelectionDisplay() {
       const chosen = selectedAnimals.slice();
@@ -841,6 +877,7 @@
       });
     }
     function chooseAnimal(data) {
+      if (activeMode !== "choice") return;
       const index = selectedAnimals.findIndex(animal => animal.name === data.name);
       if (index >= 0) selectedAnimals.splice(index, 1);
       else {
@@ -1002,6 +1039,7 @@
     applyWeather();
 
     document.querySelector("#resetButton").addEventListener("click", () => {
+      if (activeMode !== "choice") return;
       selectedAnimals.length = 0;
       updateSelectionDisplay();
     });
@@ -1033,7 +1071,88 @@
 
     let simulationRunning = false;
     const intro = document.querySelector("#intro");
+    const introPage = document.querySelector("#introPage");
+    const modePage = document.querySelector("#modePage");
+    const modeButton = document.querySelector("#modeButton");
+    function showModePage(showModes) {
+      introPage.hidden = showModes;
+      modePage.hidden = !showModes;
+    }
+    document.querySelector("#continueButton").addEventListener("click", () => {
+      showModePage(true);
+      document.querySelector('input[name="mode"]:checked').focus();
+    });
+    document.querySelector("#backButton").addEventListener("click", () => showModePage(false));
+
+    // In automatic mode, nearby ground animals approach the lamp in small groups.
+    let arrivalTimer = 0;
+    const detectionRadius = 4.5;
+    function updateAutomaticRoutes(delta) {
+      const visitors = movingAnimals.filter(m => m.routePhase);
+      for (const m of visitors) {
+        const distance = Math.hypot(m.destination.x - m.group.position.x, m.destination.y - m.group.position.z);
+        if (m.routePhase === "approach" && distance < 1.1) {
+          m.routePhase = "stay";
+          m.stayTime = 3 + Math.random() * 3;
+        } else if (m.routePhase === "stay") {
+          m.stayTime -= delta;
+          if (m.stayTime <= 0) {
+            m.routePhase = "leave";
+            m.destination.set(11 + Math.random() * 5, THREE.MathUtils.clamp(m.group.position.z + (Math.random() < 0.5 ? -1 : 1) * 12, -50, 50));
+          }
+        } else if (m.routePhase === "leave" && distance < 1.1) {
+          m.routePhase = null;
+          nextWaypoint(m);
+        }
+      }
+      arrivalTimer -= delta;
+      if (arrivalTimer <= 0) {
+        const active = movingAnimals.filter(m => m.routePhase && m.routePhase !== "leave").length;
+        const candidates = movingAnimals.filter(m => !m.routePhase && m.data.kind !== "bird" && m.data.x > 0);
+        candidates.sort((a, b) => Math.hypot(a.group.position.x - 7, a.group.position.z) - Math.hypot(b.group.position.x - 7, b.group.position.z));
+        if (active < 2 && candidates.length) {
+          const m = candidates[0];
+          m.routePhase = "approach";
+          m.destination.set(6.9 + Math.random() * 0.6, (Math.random() - 0.5) * 5);
+          m.pause = 0;
+        }
+        arrivalTimer = 2.5 + Math.random() * 2;
+      }
+
+      const detected = movingAnimals
+        .filter(m => m.data.kind !== "bird" && Math.hypot(m.group.position.x - 4.85, m.group.position.z) < detectionRadius)
+        .sort((a, b) => Math.hypot(a.group.position.x - 4.85, a.group.position.z) - Math.hypot(b.group.position.x - 4.85, b.group.position.z))
+        .slice(0, 2).map(m => m.data);
+      if (detected.map(a => a.name).join("|") !== selectedAnimals.map(a => a.name).join("|")) {
+        selectedAnimals.splice(0, selectedAnimals.length, ...detected);
+        updateSelectionDisplay();
+      }
+    }
+    function setMode(mode) {
+      activeMode = mode;
+      selectedAnimals.length = 0;
+      arrivalTimer = 0;
+      for (const m of movingAnimals) {
+        m.routePhase = null;
+        nextWaypoint(m);
+      }
+      modeButton.textContent = mode === "real" ? "Mode: Real-World · Change" : "Mode: Choice · Change";
+      document.querySelectorAll(".animal-button").forEach(button => button.disabled = mode === "real");
+      document.querySelector("#resetButton").disabled = mode === "real";
+      document.querySelector(".extraSettings p").textContent = mode === "real"
+        ? "The lamp detects animals near its light automatically. Watch the lux and color change as they pass."
+        : "Click up to two animals. The lower lux animal controls the lamp. Selecting a third clears the first two.";
+      updateSelectionDisplay();
+    }
+    modeButton.addEventListener("click", () => {
+      simulationRunning = false;
+      intro.hidden = false;
+      showModePage(true);
+      document.querySelector('input[name="mode"]:checked').focus();
+    });
     document.querySelector("#startButton").addEventListener("click", () => {
+      const mode = document.querySelector('input[name="mode"]:checked').value;
+      if (mode !== activeMode || !simulationRunning) setMode(mode);
       intro.hidden = true;
       simulationRunning = true;
       renderer.domElement.focus();
@@ -1041,7 +1160,8 @@
     document.querySelector("#introButton").addEventListener("click", () => {
       simulationRunning = false;
       intro.hidden = false;
-      document.querySelector("#startButton").focus();
+      showModePage(false);
+      document.querySelector("#continueButton").focus();
     });
     renderer.domElement.tabIndex = 0;
 
@@ -1053,6 +1173,7 @@
       renderLamp(delta);
       if (simulationRunning) updatePrecipitation(delta);
       if (simulationRunning) drawTraffic(delta);
+      if (simulationRunning && activeMode === "real") updateAutomaticRoutes(delta);
       if (simulationRunning) for (const moving of movingAnimals) {
         const { group, data, legs, wings, baseY } = moving;
         const dx = moving.destination.x - group.position.x;
@@ -1060,7 +1181,7 @@
         const distance = Math.hypot(dx, dz);
         if (distance < 1.1) {
           moving.pause += delta;
-          if (moving.pause > 0.7 + data.phase % 1.5) nextWaypoint(moving);
+          if (!moving.routePhase && moving.pause > 0.7 + data.phase % 1.5) nextWaypoint(moving);
         } else {
           const desired = Math.atan2(dx, dz);
           const turn = Math.atan2(Math.sin(desired - moving.heading), Math.cos(desired - moving.heading));
@@ -1070,7 +1191,8 @@
           group.position.x += Math.sin(moving.heading) * step;
           group.position.z += Math.cos(moving.heading) * step;
           const side = Math.sign(data.x);
-          group.position.x = side * THREE.MathUtils.clamp(side * group.position.x, 9, 19);
+          const innerLimit = moving.routePhase ? 6.6 : 9;
+          group.position.x = side * THREE.MathUtils.clamp(side * group.position.x, innerLimit, 19);
           group.position.z = THREE.MathUtils.clamp(group.position.z, -52, 52);
         }
         const gait = elapsed * (data.kind === "bird" ? 7 : 8) + data.phase;
