@@ -231,14 +231,15 @@
     </div>
     <details class="extraSettings" open>
       <summary>Settings &amp; lux</summary>
-      <p>Select up to two animals. The lamp uses the lower lux value; selecting a third replaces the oldest selection.</p>
+      <p>Select up to two animals. The lower lux animal controls the lamp color and brightness. Selecting a third clears the first two. Color and lux presets are illustrative.</p>
       <label for="time">Time: <span id="timeLabel">9:00 PM</span></label>
       <input id="time" type="range" min="0" max="23" value="21">
       <div class="readout">
         <div>Selected animals: <strong id="selectedName">None</strong></div>
         <div>Applied lux (lowest selected): <strong id="luxValue">—</strong></div>
         <div>Streetlamp output: <strong id="lampValue">Low / standby</strong></div>
-        <button id="resetButton" type="button">Reset to default</button>
+        <div>Light color: <strong id="spectrumValue">Warm amber</strong></div>
+        <button id="resetButton" type="button">Clear animal selections</button>
         <div id="animalList"></div>
         <button id="introButton" type="button">Show introduction</button>
       </div>
@@ -380,9 +381,9 @@
     glowCanvas.width = glowCanvas.height = 128;
     const glowCtx = glowCanvas.getContext("2d");
     const glowGradient = glowCtx.createRadialGradient(64, 64, 0, 64, 64, 64);
-    glowGradient.addColorStop(0, "rgba(255,235,180,0.8)");
-    glowGradient.addColorStop(0.25, "rgba(255,210,120,0.25)");
-    glowGradient.addColorStop(1, "rgba(255,190,100,0)");
+    glowGradient.addColorStop(0, "rgba(255,255,255,0.8)");
+    glowGradient.addColorStop(0.25, "rgba(255,255,255,0.25)");
+    glowGradient.addColorStop(1, "rgba(255,255,255,0)");
     glowCtx.fillStyle = glowGradient;
     glowCtx.fillRect(0, 0, 128, 128);
     const glow = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -394,27 +395,57 @@
 
     // Lux is illuminance at the ground directly beneath the lamp.
     // At normal incidence, candela = lux * distance squared.
+    // Illustrative LED color presets. These are not validated species prescriptions.
+    const spectra = {
+      red: { name: "Deep red", hex: "#ff593b" },
+      amber: { name: "Amber", hex: "#ffad42" },
+      warm: { name: "Warm amber", hex: "#ffd18a" },
+      white: { name: "Warm white", hex: "#ffe5bc" }
+    };
+    const spectrumByAnimal = {
+      "Deer": "white", "Fox": "amber", "Rabbit": "amber",
+      "Great Horned Owl": "red", "Raccoon": "red", "Hedgehog": "amber",
+      "Badger": "amber", "Squirrel": "warm", "Skunk": "red",
+      "Bobcat": "amber", "Coyote": "warm", "Moose": "warm",
+      "Cardinal": "amber", "Blue Jay": "amber", "Robin": "amber",
+      "Crow": "amber", "Mallard": "amber", "Canada Goose": "amber",
+      "Pheasant": "amber", "Great Blue Heron": "amber",
+      "Red-tailed Hawk": "amber", "Woodpecker": "amber",
+      "Wild Turkey": "amber", "Snowy Owl": "red", "Porcupine": "amber",
+      "Beaver": "amber", "Marten": "red", "White-tailed Deer": "white"
+    };
+    let targetColor = new THREE.Color(spectra.warm.hex);
+    const currentColor = targetColor.clone();
     let targetLux = 2;
     let currentLux = 2;
-    function setLampLux(lux) {
+    function setLampLux(lux, spectrum = spectra.warm) {
       targetLux = lux;
+      targetColor.set(spectrum.hex);
       lampCanvas.width = 512;
       lampCtx.fillStyle = "#162231";
       lampCtx.beginPath();
       lampCtx.roundRect(4, 4, 504, 120, 24);
       lampCtx.fill();
-      lampCtx.strokeStyle = "#ffdc88";
+      lampCtx.strokeStyle = spectrum.hex;
       lampCtx.lineWidth = 6;
       lampCtx.stroke();
-      lampCtx.fillStyle = "#fff2cb";
-      lampCtx.font = "bold 60px system-ui, sans-serif";
+      lampCtx.fillStyle = spectrum.hex;
+      lampCtx.font = "bold 47px system-ui, sans-serif";
       lampCtx.textAlign = "center";
       lampCtx.textBaseline = "middle";
-      lampCtx.fillText(lux + " lux", 256, 66);
+      lampCtx.fillText(lux + " lux", 256, 42);
+      lampCtx.font = "25px system-ui, sans-serif";
+      lampCtx.fillText(spectrum.name, 256, 94);
+      document.querySelector("#spectrumValue").textContent = spectrum.name;
       lampTexture.needsUpdate = true;
     }
     function renderLamp(delta) {
       currentLux += (targetLux - currentLux) * (1 - Math.exp(-delta * 5));
+      currentColor.lerp(targetColor, 1 - Math.exp(-delta * 5));
+      lamp.color.copy(currentColor);
+      bulb.material.color.copy(currentColor);
+      bulb.material.emissive.copy(currentColor);
+      glow.material.color.copy(currentColor);
       const height = lamp.position.y - lamp.target.position.y;
       lamp.intensity = currentLux * height * height;
       bulb.material.emissiveIntensity = 0.25 + currentLux * 0.2;
@@ -794,22 +825,26 @@
     function updateSelectionDisplay() {
       const chosen = selectedAnimals.slice();
       document.querySelector("#selectedName").textContent = chosen.length
-        ? chosen.map(animal => `${animal.emoji} ${animal.name}`).join(" + ")
+        ? chosen.map(animal => `${animal.emoji} ${animal.name} (${animal.lux} lux)`).join(" + ")
         : "None";
       const lux = chosen.length ? Math.min(...chosen.map(animal => animal.lux)) : 2;
       document.querySelector("#luxValue").textContent = chosen.length === 2
         ? `${lux} lux (lower of two)` : `${lux} lux`;
       document.querySelector("#lampValue").textContent = chosen.length ? "Automatic" : "Standby";
-      setLampLux(lux);
+      const controllingAnimal = chosen.reduce((lowest, animal) => !lowest || animal.lux < lowest.lux ? animal : lowest, null);
+      const spectrum = controllingAnimal ? spectra[spectrumByAnimal[controllingAnimal.name] || "warm"] : spectra.warm;
+      setLampLux(lux, spectrum);
       document.querySelectorAll(".animal-button").forEach(button => {
-        button.classList.toggle("active", chosen.some(animal => animal.name === button.dataset.name));
+        const active = chosen.some(animal => animal.name === button.dataset.name);
+        button.classList.toggle("active", active);
+        button.setAttribute("aria-pressed", String(active));
       });
     }
     function chooseAnimal(data) {
       const index = selectedAnimals.findIndex(animal => animal.name === data.name);
       if (index >= 0) selectedAnimals.splice(index, 1);
       else {
-        if (selectedAnimals.length === 2) selectedAnimals.shift();
+        if (selectedAnimals.length === 2) selectedAnimals.length = 0;
         selectedAnimals.push(data);
       }
       updateSelectionDisplay();
@@ -836,7 +871,8 @@
     animals.forEach(data => {
       const button = document.createElement("button");
       button.className = "animal-button";
-      button.textContent = `${data.emoji} ${data.name} · ${data.lux} lux`;
+      button.textContent = `${data.emoji} ${data.name}`;
+      button.setAttribute("aria-pressed", "false");
       button.dataset.name = data.name;
       button.addEventListener("click", () => chooseAnimal(data));
       list.appendChild(button);
@@ -967,18 +1003,7 @@
 
     document.querySelector("#resetButton").addEventListener("click", () => {
       selectedAnimals.length = 0;
-      resetTraffic();
-      document.querySelector("#season").value = "spring";
-      timeSlider.value = "21";
-      weatherSelect.value = "sunny";
-      applySeason("spring");
-      applyWeather();
-      for (const moving of movingAnimals) {
-        moving.group.position.set(moving.data.x, moving.baseY, moving.data.z);
-        nextWaypoint(moving);
-      }
       updateSelectionDisplay();
-      resetCameraView();
     });
 
     addEventListener("resize", () => {
