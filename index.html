@@ -407,18 +407,20 @@
     glowCtx.fillRect(0, 0, 128, 128);
     const glowTexture = new THREE.CanvasTexture(glowCanvas);
     function createStreetlight(z, index) {
-      makeBox(8.6, 4.2, z, 0.24, 8.4, 0.24, "#465362");
-      makeBox(6.75, 8.25, z, 3.9, 0.18, 0.22, "#465362");
-      makeBox(4.85, 8.16, z, 1.15, 0.24, 0.62, "#34404d");
+      const side = index % 2 === 0 ? -1 : 1;
+      const x = side * 4.85;
+      makeBox(side * 8.6, 4.2, z, 0.24, 8.4, 0.24, "#465362");
+      makeBox(side * 6.75, 8.25, z, 3.9, 0.18, 0.22, "#465362");
+      makeBox(x, 8.16, z, 1.15, 0.24, 0.62, "#34404d");
       const bulb = new THREE.Mesh(
         new THREE.BoxGeometry(0.94, 0.08, 0.48),
         new THREE.MeshStandardMaterial({ color: "#ffd18a", emissive: "#ffd18a" })
       );
-      bulb.position.set(4.85, 8.01, z);
+      bulb.position.set(x, 8.01, z);
       scene.add(bulb);
       const lamp = new THREE.SpotLight("#ffd18a", 1, 32, Math.PI / 4, 0.7, 2);
-      lamp.position.set(4.85, 7.94, z);
-      lamp.target.position.set(4.85, 0, z);
+      lamp.position.set(x, 7.94, z);
+      lamp.target.position.set(x, 0, z);
       lamp.castShadow = index === 0;
       lamp.shadow.mapSize.set(1024, 1024);
       lamp.shadow.bias = -0.0003;
@@ -432,7 +434,7 @@
       const sign = new THREE.Sprite(new THREE.SpriteMaterial({
         map: texture, transparent: true, depthTest: false, depthWrite: false
       }));
-      sign.position.set(4.85, 9, z);
+      sign.position.set(x, 9, z);
       sign.scale.set(3.4, 0.85, 1);
       sign.renderOrder = 10;
       scene.add(sign);
@@ -442,7 +444,7 @@
       glow.position.copy(bulb.position);
       scene.add(glow);
       return {
-        index, z, bulb, lamp, ctx, texture, glow,
+        index, side, x, z, bulb, lamp, ctx, texture, glow,
         targetLux: 2, currentLux: 2,
         targetColor: new THREE.Color(spectra.warm.hex),
         currentColor: new THREE.Color(spectra.warm.hex),
@@ -1125,7 +1127,7 @@
           m.stayTime -= delta;
           if (m.stayTime <= 0) {
             m.routePhase = "leave";
-            m.destination.set(11 + Math.random() * 5, THREE.MathUtils.clamp(m.group.position.z + (Math.random() < 0.5 ? -1 : 1) * 12, -50, 50));
+            m.destination.set(Math.sign(m.data.x) * (11 + Math.random() * 5), THREE.MathUtils.clamp(m.group.position.z + (Math.random() < 0.5 ? -1 : 1) * 12, -50, 50));
           }
         } else if (m.routePhase === "leave" && distance < 1.1) {
           m.routePhase = null;
@@ -1137,13 +1139,13 @@
       if (arrivalTimer <= 0) {
         const light = streetlights[nextLight++ % streetlights.length];
         const occupied = movingAnimals.some(m => m.routeLight === light.index && m.routePhase !== "leave");
-        const candidates = movingAnimals.filter(m => !m.routePhase && m.data.kind !== "bird" && m.data.x > 0);
-        candidates.sort((a, b) => Math.hypot(a.group.position.x - 7, a.group.position.z - light.z) - Math.hypot(b.group.position.x - 7, b.group.position.z - light.z));
+        const candidates = movingAnimals.filter(m => !m.routePhase && m.data.kind !== "bird" && Math.sign(m.data.x) === light.side);
+        candidates.sort((a, b) => Math.hypot(a.group.position.x - light.side * 7, a.group.position.z - light.z) - Math.hypot(b.group.position.x - light.side * 7, b.group.position.z - light.z));
         if (!occupied && candidates.length) {
           const m = candidates[0];
           m.routePhase = "approach";
           m.routeLight = light.index;
-          m.destination.set(6.9 + Math.random() * 0.6, light.z + (Math.random() - 0.5) * 5);
+          m.destination.set(light.side * (6.9 + Math.random() * 0.6), light.z + (Math.random() - 0.5) * 5);
           m.pause = 0;
         }
         arrivalTimer = 1.5 + Math.random() * 2;
@@ -1151,8 +1153,8 @@
       let changed = false;
       for (const light of streetlights) {
         const detected = movingAnimals
-          .filter(m => m.data.kind !== "bird" && Math.hypot(m.group.position.x - 4.85, m.group.position.z - light.z) < detectionRadius)
-          .sort((a, b) => Math.hypot(a.group.position.x - 4.85, a.group.position.z - light.z) - Math.hypot(b.group.position.x - 4.85, b.group.position.z - light.z))
+          .filter(m => m.data.kind !== "bird" && Math.hypot(m.group.position.x - light.x, m.group.position.z - light.z) < detectionRadius)
+          .sort((a, b) => Math.hypot(a.group.position.x - light.x, a.group.position.z - light.z) - Math.hypot(b.group.position.x - light.x, b.group.position.z - light.z))
           .map(m => m.data);
         const arrivals = detected.filter(animal => !light.inside.has(animal.name));
         if (arrivals.length) {
