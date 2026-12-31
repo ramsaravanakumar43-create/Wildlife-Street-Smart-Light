@@ -229,10 +229,10 @@
           <h2>Choose your experience</h2>
           <div class="modeCards">
             <label class="modeCard"><input type="radio" name="mode" value="choice" checked>
-              <span><strong>Choice Mode</strong><small>Click animals to see their example lux and light color. Select up to two to compare the lamp response.</small></span>
+              <span><strong>Choice Mode</strong><small>Click animals to see their example lux and light color. All four streetlights respond together.</small></span>
             </label>
             <label class="modeCard"><input type="radio" name="mode" value="real">
-              <span><strong>Real-World Mode</strong><small>Animals walk toward the streetlight on their own. The lamp detects nearby wildlife and automatically changes its brightness and color.</small></span>
+              <span><strong>Real-World Mode</strong><small>Animals walk toward the streetlights on their own. Each light detects nearby wildlife and independently changes its brightness and color.</small></span>
             </label>
           </div>
           <div class="modeActions">
@@ -274,6 +274,7 @@
         <div>Applied lux (lowest selected): <strong id="luxValue">—</strong></div>
         <div>Streetlamp output: <strong id="lampValue">Low / standby</strong></div>
         <div>Light color: <strong id="spectrumValue">Warm amber</strong></div>
+        <ul id="lampReadings" hidden aria-label="Streetlight readings"></ul>
         <button id="resetButton" type="button">Clear animal selections</button>
         <div id="animalList"></div>
         <button id="introButton" type="button">Show introduction</button>
@@ -375,61 +376,6 @@
       }
     }
 
-    // Streetlight housing and a focused, physically attenuated light.
-    makeBox(8.6, 4.2, 0, 0.24, 8.4, 0.24, "#465362");
-    makeBox(6.75, 8.25, 0, 3.9, 0.18, 0.22, "#465362");
-    makeBox(4.85, 8.16, 0, 1.15, 0.24, 0.62, "#34404d");
-    const bulb = new THREE.Mesh(
-      new THREE.BoxGeometry(0.94, 0.08, 0.48),
-      new THREE.MeshStandardMaterial({
-        color: "#fff1bd", emissive: "#ffdc88", emissiveIntensity: 0.5
-      })
-    );
-    bulb.position.set(4.85, 8.01, 0);
-    scene.add(bulb);
-
-    const lamp = new THREE.SpotLight("#ffdfa0", 1, 32, Math.PI / 4, 0.7, 2);
-    lamp.position.set(4.85, 7.94, 0);
-    lamp.target.position.set(4.85, 0, 0);
-    lamp.castShadow = true;
-    lamp.shadow.mapSize.set(1024, 1024);
-    lamp.shadow.bias = -0.0003;
-    scene.add(lamp, lamp.target);
-
-    // The label stays visible above the fixture even when the panel is closed.
-    const lampCanvas = document.createElement("canvas");
-    lampCanvas.width = 512;
-    lampCanvas.height = 128;
-    const lampCtx = lampCanvas.getContext("2d");
-    const lampTexture = new THREE.CanvasTexture(lampCanvas);
-    lampTexture.colorSpace = THREE.SRGBColorSpace;
-    const luxSign = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: lampTexture, transparent: true, depthTest: false, depthWrite: false
-    }));
-    luxSign.position.set(4.85, 9.0, 0);
-    luxSign.scale.set(3.4, 0.85, 1);
-    luxSign.renderOrder = 10;
-    scene.add(luxSign);
-
-    // A soft glow makes the fixture easier to see at night.
-    const glowCanvas = document.createElement("canvas");
-    glowCanvas.width = glowCanvas.height = 128;
-    const glowCtx = glowCanvas.getContext("2d");
-    const glowGradient = glowCtx.createRadialGradient(64, 64, 0, 64, 64, 64);
-    glowGradient.addColorStop(0, "rgba(255,255,255,0.8)");
-    glowGradient.addColorStop(0.25, "rgba(255,255,255,0.25)");
-    glowGradient.addColorStop(1, "rgba(255,255,255,0)");
-    glowCtx.fillStyle = glowGradient;
-    glowCtx.fillRect(0, 0, 128, 128);
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: new THREE.CanvasTexture(glowCanvas), transparent: true,
-      blending: THREE.AdditiveBlending, depthWrite: false
-    }));
-    glow.position.copy(bulb.position);
-    scene.add(glow);
-
-    // Lux is illuminance at the ground directly beneath the lamp.
-    // At normal incidence, candela = lux * distance squared.
     // Illustrative LED color presets. These are not validated species prescriptions.
     const spectra = {
       red: { name: "Deep red", hex: "#ff593b" },
@@ -449,43 +395,103 @@
       "Wild Turkey": "amber", "Snowy Owl": "red", "Porcupine": "amber",
       "Beaver": "amber", "Marten": "red", "White-tailed Deer": "white"
     };
-    let targetColor = new THREE.Color(spectra.warm.hex);
-    const currentColor = targetColor.clone();
-    let targetLux = 2;
-    let currentLux = 2;
-    function setLampLux(lux, spectrum = spectra.warm) {
-      targetLux = lux;
-      targetColor.set(spectrum.hex);
-      lampCanvas.width = 512;
-      lampCtx.fillStyle = "#162231";
-      lampCtx.beginPath();
-      lampCtx.roundRect(4, 4, 504, 120, 24);
-      lampCtx.fill();
-      lampCtx.strokeStyle = spectrum.hex;
-      lampCtx.lineWidth = 6;
-      lampCtx.stroke();
-      lampCtx.fillStyle = spectrum.hex;
-      lampCtx.font = "bold 47px system-ui, sans-serif";
-      lampCtx.textAlign = "center";
-      lampCtx.textBaseline = "middle";
-      lampCtx.fillText(lux + " lux", 256, 42);
-      lampCtx.font = "25px system-ui, sans-serif";
-      lampCtx.fillText(spectrum.name, 256, 94);
+    // Four independent fixtures along the same highway.
+    const glowCanvas = document.createElement("canvas");
+    glowCanvas.width = glowCanvas.height = 128;
+    const glowCtx = glowCanvas.getContext("2d");
+    const gradient = glowCtx.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gradient.addColorStop(0, "rgba(255,255,255,0.8)");
+    gradient.addColorStop(0.25, "rgba(255,255,255,0.25)");
+    gradient.addColorStop(1, "rgba(255,255,255,0)");
+    glowCtx.fillStyle = gradient;
+    glowCtx.fillRect(0, 0, 128, 128);
+    const glowTexture = new THREE.CanvasTexture(glowCanvas);
+    function createStreetlight(z, index) {
+      makeBox(8.6, 4.2, z, 0.24, 8.4, 0.24, "#465362");
+      makeBox(6.75, 8.25, z, 3.9, 0.18, 0.22, "#465362");
+      makeBox(4.85, 8.16, z, 1.15, 0.24, 0.62, "#34404d");
+      const bulb = new THREE.Mesh(
+        new THREE.BoxGeometry(0.94, 0.08, 0.48),
+        new THREE.MeshStandardMaterial({ color: "#ffd18a", emissive: "#ffd18a" })
+      );
+      bulb.position.set(4.85, 8.01, z);
+      scene.add(bulb);
+      const lamp = new THREE.SpotLight("#ffd18a", 1, 32, Math.PI / 4, 0.7, 2);
+      lamp.position.set(4.85, 7.94, z);
+      lamp.target.position.set(4.85, 0, z);
+      lamp.castShadow = index === 0;
+      lamp.shadow.mapSize.set(1024, 1024);
+      lamp.shadow.bias = -0.0003;
+      scene.add(lamp, lamp.target);
+      const canvas = document.createElement("canvas");
+      canvas.width = 512;
+      canvas.height = 128;
+      const ctx = canvas.getContext("2d");
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.colorSpace = THREE.SRGBColorSpace;
+      const sign = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: texture, transparent: true, depthTest: false, depthWrite: false
+      }));
+      sign.position.set(4.85, 9, z);
+      sign.scale.set(3.4, 0.85, 1);
+      sign.renderOrder = 10;
+      scene.add(sign);
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: glowTexture, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false
+      }));
+      glow.position.copy(bulb.position);
+      scene.add(glow);
+      return {
+        index, z, bulb, lamp, ctx, texture, glow,
+        targetLux: 2, currentLux: 2,
+        targetColor: new THREE.Color(spectra.warm.hex),
+        currentColor: new THREE.Color(spectra.warm.hex),
+        spectrum: spectra.warm, reading: [], inside: new Set()
+      };
+    }
+    const streetlights = [-36, -12, 12, 36].map(createStreetlight);
+    function setOneLamp(light, lux, spectrum = spectra.warm, reading = []) {
+      light.targetLux = lux;
+      light.targetColor.set(spectrum.hex);
+      light.spectrum = spectrum;
+      light.reading = reading.slice();
+      const ctx = light.ctx;
+      ctx.clearRect(0, 0, 512, 128);
+      ctx.fillStyle = "#162231";
+      ctx.beginPath();
+      ctx.roundRect(4, 4, 504, 120, 24);
+      ctx.fill();
+      ctx.strokeStyle = spectrum.hex;
+      ctx.lineWidth = 6;
+      ctx.stroke();
+      ctx.fillStyle = spectrum.hex;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = "bold 43px system-ui, sans-serif";
+      ctx.fillText("L" + (light.index + 1) + " · " + lux + " lux", 256, 42);
+      ctx.font = "25px system-ui, sans-serif";
+      ctx.fillText(spectrum.name, 256, 94);
+      light.texture.needsUpdate = true;
+    }
+    function setLampLux(lux, spectrum = spectra.warm, reading = []) {
+      streetlights.forEach(light => setOneLamp(light, lux, spectrum, reading));
       document.querySelector("#spectrumValue").textContent = spectrum.name;
-      lampTexture.needsUpdate = true;
     }
     function renderLamp(delta) {
-      currentLux += (targetLux - currentLux) * (1 - Math.exp(-delta * 5));
-      currentColor.lerp(targetColor, 1 - Math.exp(-delta * 5));
-      lamp.color.copy(currentColor);
-      bulb.material.color.copy(currentColor);
-      bulb.material.emissive.copy(currentColor);
-      glow.material.color.copy(currentColor);
-      const height = lamp.position.y - lamp.target.position.y;
-      lamp.intensity = currentLux * height * height;
-      bulb.material.emissiveIntensity = 0.25 + currentLux * 0.2;
-      glow.material.opacity = Math.min(0.85, 0.15 + currentLux * 0.04);
-      glow.scale.setScalar(1.1 + Math.sqrt(currentLux) * 0.45);
+      const blend = 1 - Math.exp(-delta * 5);
+      for (const light of streetlights) {
+        light.currentLux += (light.targetLux - light.currentLux) * blend;
+        light.currentColor.lerp(light.targetColor, blend);
+        light.lamp.color.copy(light.currentColor);
+        light.bulb.material.color.copy(light.currentColor);
+        light.bulb.material.emissive.copy(light.currentColor);
+        light.glow.material.color.copy(light.currentColor);
+        const height = light.lamp.position.y - light.lamp.target.position.y;
+        light.lamp.intensity = light.currentLux * height * height;
+        light.bulb.material.emissiveIntensity = 0.25 + light.currentLux * 0.2;
+        light.glow.material.opacity = Math.min(0.85, 0.15 + light.currentLux * 0.04);
+        light.glow.scale.setScalar(1.1 + Math.sqrt(light.currentLux) * 0.45);
+      }
     }
     setLampLux(2);
 
@@ -859,6 +865,10 @@
     let activeMode = "choice";
 
     function updateSelectionDisplay() {
+      if (activeMode === "real") {
+        renderAutomaticReadings();
+        return;
+      }
       const chosen = selectedAnimals.slice();
       document.querySelector("#selectedName").textContent = chosen.length
         ? chosen.map(animal => `${animal.emoji} ${animal.name} (${animal.lux} lux)`).join(" + ")
@@ -869,7 +879,7 @@
       document.querySelector("#lampValue").textContent = chosen.length ? "Automatic" : "Standby";
       const controllingAnimal = chosen.reduce((lowest, animal) => !lowest || animal.lux < lowest.lux ? animal : lowest, null);
       const spectrum = controllingAnimal ? spectra[spectrumByAnimal[controllingAnimal.name] || "warm"] : spectra.warm;
-      setLampLux(lux, spectrum);
+      setLampLux(lux, spectrum, chosen);
       document.querySelectorAll(".animal-button").forEach(button => {
         const active = chosen.some(animal => animal.name === button.dataset.name);
         button.classList.toggle("active", active);
@@ -1086,8 +1096,24 @@
 
     // In automatic mode, nearby ground animals approach the lamp in small groups.
     let arrivalTimer = 0;
+    let nextLight = 0;
     const detectionRadius = 4.5;
-    const animalsInDetectionZone = new Set();
+    function renderAutomaticReadings() {
+      const names = [...new Set(streetlights.flatMap(light => light.reading.map(a => a.name)))];
+      document.querySelector("#selectedName").textContent = names.length ? names.join(", ") : "None";
+      document.querySelector("#luxValue").textContent = "Per light";
+      document.querySelector("#spectrumValue").textContent = "Per light";
+      document.querySelector("#lampValue").textContent = "Automatic · 4 lights";
+      const list = document.querySelector("#lampReadings");
+      list.hidden = false;
+      list.replaceChildren();
+      for (const light of streetlights) {
+        const item = document.createElement("li");
+        const names = light.reading.map(a => a.name).join(", ") || "Standby";
+        item.textContent = `Light ${light.index + 1} · ${light.targetLux} lux · ${light.spectrum.name} · ${names}`;
+        list.appendChild(item);
+      }
+    }
     function updateAutomaticRoutes(delta) {
       const visitors = movingAnimals.filter(m => m.routePhase);
       for (const m of visitors) {
@@ -1103,42 +1129,51 @@
           }
         } else if (m.routePhase === "leave" && distance < 1.1) {
           m.routePhase = null;
+          m.routeLight = null;
           nextWaypoint(m);
         }
       }
       arrivalTimer -= delta;
       if (arrivalTimer <= 0) {
-        const active = movingAnimals.filter(m => m.routePhase && m.routePhase !== "leave").length;
+        const light = streetlights[nextLight++ % streetlights.length];
+        const occupied = movingAnimals.some(m => m.routeLight === light.index && m.routePhase !== "leave");
         const candidates = movingAnimals.filter(m => !m.routePhase && m.data.kind !== "bird" && m.data.x > 0);
-        candidates.sort((a, b) => Math.hypot(a.group.position.x - 7, a.group.position.z) - Math.hypot(b.group.position.x - 7, b.group.position.z));
-        if (active < 2 && candidates.length) {
+        candidates.sort((a, b) => Math.hypot(a.group.position.x - 7, a.group.position.z - light.z) - Math.hypot(b.group.position.x - 7, b.group.position.z - light.z));
+        if (!occupied && candidates.length) {
           const m = candidates[0];
           m.routePhase = "approach";
-          m.destination.set(6.9 + Math.random() * 0.6, (Math.random() - 0.5) * 5);
+          m.routeLight = light.index;
+          m.destination.set(6.9 + Math.random() * 0.6, light.z + (Math.random() - 0.5) * 5);
           m.pause = 0;
         }
-        arrivalTimer = 2.5 + Math.random() * 2;
+        arrivalTimer = 1.5 + Math.random() * 2;
       }
-
-      const detected = movingAnimals
-        .filter(m => m.data.kind !== "bird" && Math.hypot(m.group.position.x - 4.85, m.group.position.z) < detectionRadius)
-        .sort((a, b) => Math.hypot(a.group.position.x - 4.85, a.group.position.z) - Math.hypot(b.group.position.x - 4.85, b.group.position.z))
-        .map(m => m.data);
-      const arrivals = detected.filter(animal => !animalsInDetectionZone.has(animal.name));
-      // Keep the last reading after animals leave. Only a new arrival replaces it.
-      if (arrivals.length) {
-        const reading = [...arrivals, ...detected.filter(animal => animalsInDetectionZone.has(animal.name))].slice(0, 2);
-        selectedAnimals.splice(0, selectedAnimals.length, ...reading);
-        updateSelectionDisplay();
+      let changed = false;
+      for (const light of streetlights) {
+        const detected = movingAnimals
+          .filter(m => m.data.kind !== "bird" && Math.hypot(m.group.position.x - 4.85, m.group.position.z - light.z) < detectionRadius)
+          .sort((a, b) => Math.hypot(a.group.position.x - 4.85, a.group.position.z - light.z) - Math.hypot(b.group.position.x - 4.85, b.group.position.z - light.z))
+          .map(m => m.data);
+        const arrivals = detected.filter(animal => !light.inside.has(animal.name));
+        if (arrivals.length) {
+          const reading = [...arrivals, ...detected.filter(animal => light.inside.has(animal.name))].slice(0, 2);
+          const controlling = reading.reduce((lowest, animal) => !lowest || animal.lux < lowest.lux ? animal : lowest, null);
+          setOneLamp(light, controlling.lux, spectra[spectrumByAnimal[controlling.name] || "warm"], reading);
+          changed = true;
+        }
+        light.inside.clear();
+        detected.forEach(animal => light.inside.add(animal.name));
       }
-      animalsInDetectionZone.clear();
-      detected.forEach(animal => animalsInDetectionZone.add(animal.name));
+      if (changed) renderAutomaticReadings();
     }
     function setMode(mode) {
       activeMode = mode;
-      animalsInDetectionZone.clear();
+      streetlights.forEach(light => light.inside.clear());
       selectedAnimals.length = 0;
       arrivalTimer = 0;
+      nextLight = 0;
+      setLampLux(2);
+      document.querySelector("#lampReadings").hidden = mode !== "real";
       for (const m of movingAnimals) {
         m.routePhase = null;
         nextWaypoint(m);
@@ -1147,8 +1182,8 @@
       document.querySelectorAll(".animal-button").forEach(button => button.disabled = mode === "real");
       document.querySelector("#resetButton").disabled = mode === "real";
       document.querySelector(".extraSettings p").textContent = mode === "real"
-        ? "The lamp holds the last detected lux and color until a new animal enters the light."
-        : "Click up to two animals. The lower lux animal controls the lamp. Selecting a third clears the first two.";
+        ? "Each light holds its last detected lux and color until a new animal enters its area."
+        : "Click up to two animals to change all four lights. The lower lux animal controls the lights. Selecting a third clears the first two.";
       updateSelectionDisplay();
     }
     modeButton.addEventListener("click", () => {
