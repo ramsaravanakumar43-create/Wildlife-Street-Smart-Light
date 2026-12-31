@@ -1087,6 +1087,7 @@
     // In automatic mode, nearby ground animals approach the lamp in small groups.
     let arrivalTimer = 0;
     const detectionRadius = 4.5;
+    const animalsInDetectionZone = new Set();
     function updateAutomaticRoutes(delta) {
       const visitors = movingAnimals.filter(m => m.routePhase);
       for (const m of visitors) {
@@ -1122,14 +1123,20 @@
       const detected = movingAnimals
         .filter(m => m.data.kind !== "bird" && Math.hypot(m.group.position.x - 4.85, m.group.position.z) < detectionRadius)
         .sort((a, b) => Math.hypot(a.group.position.x - 4.85, a.group.position.z) - Math.hypot(b.group.position.x - 4.85, b.group.position.z))
-        .slice(0, 2).map(m => m.data);
-      if (detected.map(a => a.name).join("|") !== selectedAnimals.map(a => a.name).join("|")) {
-        selectedAnimals.splice(0, selectedAnimals.length, ...detected);
+        .map(m => m.data);
+      const arrivals = detected.filter(animal => !animalsInDetectionZone.has(animal.name));
+      // Keep the last reading after animals leave. Only a new arrival replaces it.
+      if (arrivals.length) {
+        const reading = [...arrivals, ...detected.filter(animal => animalsInDetectionZone.has(animal.name))].slice(0, 2);
+        selectedAnimals.splice(0, selectedAnimals.length, ...reading);
         updateSelectionDisplay();
       }
+      animalsInDetectionZone.clear();
+      detected.forEach(animal => animalsInDetectionZone.add(animal.name));
     }
     function setMode(mode) {
       activeMode = mode;
+      animalsInDetectionZone.clear();
       selectedAnimals.length = 0;
       arrivalTimer = 0;
       for (const m of movingAnimals) {
@@ -1140,7 +1147,7 @@
       document.querySelectorAll(".animal-button").forEach(button => button.disabled = mode === "real");
       document.querySelector("#resetButton").disabled = mode === "real";
       document.querySelector(".extraSettings p").textContent = mode === "real"
-        ? "The lamp detects animals near its light automatically. Watch the lux and color change as they pass."
+        ? "The lamp holds the last detected lux and color until a new animal enters the light."
         : "Click up to two animals. The lower lux animal controls the lamp. Selecting a third clears the first two.";
       updateSelectionDisplay();
     }
